@@ -40,4 +40,4 @@ curl -fsS "http://localhost:8081/api/payments/$PAYMENT_ID"
 - `PAYMENT_DB` defaults to `payments.db`. Use the same file from the server and worker. The API binds to localhost by default and is for local development.
 - Jobs get up to three attempts with a two-second delay after a failed attempt. If enqueue fails or the job exhausts its attempts, submit the same ID, wallet and amount again.
 
-Run `go test ./...` for the API and engine tests. See the [flow and data movement diagrams](docs/flows.md), [spec](docs/spec.md), and [plan](docs/plan.md) for the current milestone and next steps.
+Run `go test ./...` for the API and engine tests. See the [flow and data movement diagrams](../docs/flows.md), [spec](../docs/spec.md), and [plan](../docs/plan.md) for the current milestone and next steps.

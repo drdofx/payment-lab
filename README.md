@@ -25,9 +25,9 @@ Wait for issuer readiness before running the demo. The script creates a test wal
 
 ## Continue development
 
-- [Background and flows](payment-lab/docs/flows.md) covers issuer responsibilities, data movement, retries, and the proposed reconciliation flow.
-- [Payment spec](payment-lab/docs/spec.md) describes the API contract and expected behavior.
-- [Implementation plan](payment-lab/docs/plan.md) tracks the next milestone, CSV reconciliation against issuer operation IDs.
+- [Background and flows](docs/flows.md) covers issuer responsibilities, data movement, retries, and the proposed reconciliation flow.
+- [Payment spec](docs/spec.md) describes the API contract and expected behavior.
+- [Implementation plan](docs/plan.md) tracks the next milestone, CSV reconciliation against issuer operation IDs.
 
 Run tests from both modules:
 
