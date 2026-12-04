@@ -15,6 +15,8 @@ The script starts the Laravel HTTP server, creates and funds a demo wallet, and 
 
 ## Run the app
 
+Use the defaults below or copy [.env.example](.env.example) to `.env` to configure the local issuer and SQLite file. Run migrations before restarting an existing server and worker after an update.
+
 ```sh
 go run . migrate
 go run . serve --port 8081
@@ -39,5 +41,12 @@ curl -fsS "http://localhost:8081/api/payments/$PAYMENT_ID"
 - `ISSUER_URL` defaults to `http://127.0.0.1:8080`. Each payment database is bound to one URL. Keep the same issuer backing database and idempotency records when recovering payments.
 - `PAYMENT_DB` defaults to `payments.db`. Use the same file from the server and worker. The API binds to localhost by default and is for local development.
 - Jobs get up to three attempts with a two-second delay after a failed attempt. If enqueue fails or the job exhausts its attempts, submit the same ID, wallet and amount again.
+
+## Laravel Go layout
+
+- [Bootstrap](bootstrap/app.go) wires the API, database, jobs, and application services.
+- [API routes](routes/api.go) call the [payment handlers](handlers/payments/payments.go). Handlers and [jobs](jobs/) share the payment engine through [services](services/services.go).
+- [Database migrations](database/migrations/) manage the queue and payment tables. Existing SQLite databases keep their data, including pending jobs.
+- [Feature tests](tests/feature/) boot the same Laravel configuration as the app. The [payment engine](payment/) owns payment state transitions and issuer calls.
 
 Run `go test ./...` for the API and engine tests. See the [flow and data movement diagrams](../docs/flows.md), [spec](../docs/spec.md), and [plan](../docs/plan.md) for the current milestone and next steps.

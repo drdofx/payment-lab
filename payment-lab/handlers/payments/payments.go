@@ -1,16 +1,17 @@
-package main
+package payments
 
 import (
 	"database/sql"
 	"errors"
 	"net/http"
 
-	"go.laravel.com"
-	"go.laravel.com/config"
+	"github.com/drdofx/payment-lab/payment-lab/jobs"
+	"github.com/drdofx/payment-lab/payment-lab/payment"
+	"github.com/drdofx/payment-lab/payment-lab/services"
 	"go.laravel.com/queue"
-	"go.laravel.com/routing"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
-	"github.com/drdofx/payment-lab/payment-lab/internal/payment"
 )
 
 type paymentInput struct {
@@ -18,17 +19,19 @@ type paymentInput struct {
 	Amount   string `json:"amount"`
 }
 
-func paymentRoutes(routes *routing.Router, _ *config.Config) {
-	routes.Post("/payments", submitPayment)
-	routes.Get("/payments/{id}", showPayment)
+func (input *paymentInput) Rules() validation.Rules {
+	return validation.For(input,
+		rule.Field(&input.WalletID, rule.Required),
+		rule.Field(&input.Amount, rule.Required),
+	)
 }
 
-func submitPayment(r *web.Request) *web.Response {
-	input, err := r.JSON[paymentInput]()
+func Store(r *web.Request) *web.Response {
+	input, err := r.Validate[paymentInput]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	engine := laravel.ServicesOf[*payment.Engine](r)
+	engine := services.From(r).Payments
 	p, err := engine.Submit(r, r.Header.Get("Idempotency-Key"), input.WalletID, input.Amount)
 	switch {
 	case errors.Is(err, payment.ErrInvalidInput):
@@ -41,14 +44,14 @@ func submitPayment(r *web.Request) *web.Response {
 	if p.Status != "pending" {
 		return web.JSON(p)
 	}
-	if _, err := queue.Dispatch(r, processPayment{ID: p.ID}); err != nil {
+	if _, err := queue.Dispatch(r, jobs.ProcessPayment{ID: p.ID}); err != nil {
 		return web.Fail(err)
 	}
 	return web.JSON(p).WithStatus(http.StatusAccepted)
 }
 
-func showPayment(r *web.Request) *web.Response {
-	engine := laravel.ServicesOf[*payment.Engine](r)
+func Show(r *web.Request) *web.Response {
+	engine := services.From(r).Payments
 	p, err := engine.Get(r, r.PathValue("id"))
 	if errors.Is(err, sql.ErrNoRows) {
 		return web.Abort(http.StatusNotFound)

@@ -8,6 +8,10 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+
+	"github.com/drdofx/payment-lab/payment-lab/database/migrations"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 )
 
 const paymentID = "648289d2-cc89-42de-b534-876e549d0440"
@@ -37,10 +41,7 @@ func TestLostIssuerResponse(t *testing.T) {
 	defer issuer.Close()
 	path := filepath.Join(t.TempDir(), "payments.db")
 	ctx := context.Background()
-	engine, err := Open(ctx, path, issuer.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine, conn := openTestEngine(t, path, issuer.URL)
 	p, err := engine.Submit(ctx, paymentID, walletID, "100000")
 	if err != nil {
 		t.Fatal(err)
@@ -48,13 +49,10 @@ func TestLostIssuerResponse(t *testing.T) {
 	if _, err := engine.Process(ctx, p.ID); err == nil {
 		t.Fatal("expected lost response")
 	}
-	engine.Close()
+	conn.Close()
 
-	engine, err = Open(ctx, path, issuer.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer engine.Close()
+	engine, conn = openTestEngine(t, path, issuer.URL)
+	defer conn.Close()
 	p, err = engine.Get(ctx, paymentID)
 	if err != nil || p.Status != "pending" {
 		t.Fatalf("before replay: %+v, %v", p, err)
@@ -75,25 +73,46 @@ func TestLostIssuerResponse(t *testing.T) {
 }
 
 func TestIssuerBindingAndMalformedResponse(t *testing.T) {
+	var calls atomic.Int32
 	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
 		fmt.Fprint(w, `{"data":{"operation_id":"issuer-operation"}} garbage`)
 	}))
 	defer issuer.Close()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "payments.db")
-	engine, err := Open(ctx, path, issuer.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer engine.Close()
-	if other, err := Open(ctx, path, issuer.URL+"/different-issuer"); err == nil {
-		other.Close()
-		t.Error("accepted a new issuer for the existing database")
-	}
+	engine, conn := openTestEngine(t, path, issuer.URL)
+	defer conn.Close()
 	if _, err := engine.Submit(ctx, paymentID, walletID, "1"); err != nil {
 		t.Fatal(err)
+	}
+	other, otherConn := openTestEngine(t, path, issuer.URL+"/different-issuer")
+	defer otherConn.Close()
+	if _, err := other.Process(ctx, paymentID); err == nil {
+		t.Error("processed payment against a different issuer")
+	}
+	if calls.Load() != 0 {
+		t.Fatal("the wrong issuer received a debit request")
 	}
 	if p, err := engine.Process(ctx, paymentID); err == nil || p.Status != "pending" {
 		t.Fatalf("malformed response: %+v, %v", p, err)
 	}
+}
+
+func openTestEngine(t *testing.T, path, issuerURL string) (*Engine, *db.DB) {
+	t.Helper()
+	issuer, err := ParseIssuerURL(issuerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := db.Open(db.Config{URL: "sqlite:" + path}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrator := db.Migrator{DB: conn, Migrations: migrations.All}
+	if _, err := migrator.Migrate(t.Context()); err != nil {
+		conn.Close()
+		t.Fatal(err)
+	}
+	return New(conn, issuer), conn
 }

@@ -2,10 +2,7 @@ module github.com/drdofx/payment-lab/payment-lab
 
 go 1.27.2
 
-require (
-	go.laravel.com v0.2.0
-	modernc.org/sqlite v1.64.0
-)
+require go.laravel.com v0.2.0
 
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
@@ -15,6 +12,7 @@ require (
 	github.com/gertd/go-pluralize v0.2.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/joho/godotenv v1.5.1 // indirect
@@ -45,4 +43,5 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+	modernc.org/sqlite v1.64.0 // indirect
 )

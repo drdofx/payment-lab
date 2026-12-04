@@ -10,8 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 var ErrInvalidInput = errors.New("invalid payment input")
@@ -29,58 +27,49 @@ type Payment struct {
 	DeclineCode string `json:"decline_code,omitempty"`
 }
 
+type Database interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
 type Engine struct {
-	db     *sql.DB
+	db     Database
 	issuer *url.URL
 	client *http.Client
 }
 
-func Open(ctx context.Context, path, issuer string) (*Engine, error) {
+func ParseIssuerURL(issuer string) (*url.URL, error) {
 	base, err := url.Parse(issuer)
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
-		return nil, fmt.Errorf("issuer must be an HTTP(S) base URL")
+		return nil, errors.New("isn't an HTTP(S) base URL")
 	}
-	if path == "" || path == ":memory:" || strings.HasPrefix(path, "file:") || strings.ContainsAny(path, "?#") {
-		return nil, fmt.Errorf("payment database must be an ordinary filesystem path")
-	}
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	if _, err = db.ExecContext(ctx, "PRAGMA busy_timeout = 5000"); err == nil {
-		_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS payments (
-   id TEXT PRIMARY KEY,
-   wallet_id TEXT NOT NULL,
-   amount TEXT NOT NULL,
-   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','succeeded','declined')),
-   operation_id TEXT NOT NULL DEFAULT '',
-   decline_code TEXT NOT NULL DEFAULT ''
-  );
-  CREATE TABLE IF NOT EXISTS issuer_binding (
-   id INTEGER PRIMARY KEY CHECK (id = 1),
-   url TEXT NOT NULL
-  )`)
-	}
-	issuerURL := strings.TrimRight(base.String(), "/")
-	if err == nil {
-		_, err = db.ExecContext(ctx, `INSERT INTO issuer_binding(id,url) VALUES(1,?) ON CONFLICT(id) DO NOTHING`, issuerURL)
-	}
-	if err == nil {
-		var bound string
-		err = db.QueryRowContext(ctx, `SELECT url FROM issuer_binding WHERE id=1`).Scan(&bound)
-		if err == nil && bound != issuerURL {
-			err = fmt.Errorf("payment database is already bound to a different issuer URL")
-		}
-	}
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	return &Engine{db: db, issuer: base, client: &http.Client{
+	return base, nil
+}
+
+func New(database Database, issuer *url.URL) *Engine {
+	return &Engine{db: database, issuer: issuer, client: &http.Client{
 		Timeout:       5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	}}
+}
+
+func (e *Engine) checkIssuer(ctx context.Context) error {
+	issuerURL := strings.TrimRight(e.issuer.String(), "/")
+	var bound string
+	err := e.db.QueryRowContext(ctx, `SELECT url FROM issuer_binding WHERE id=1`).Scan(&bound)
+	if errors.Is(err, sql.ErrNoRows) {
+		if _, err := e.db.ExecContext(ctx, `INSERT INTO issuer_binding(id,url) VALUES(1,?) ON CONFLICT(id) DO NOTHING`, issuerURL); err != nil {
+			return err
+		}
+		err = e.db.QueryRowContext(ctx, `SELECT url FROM issuer_binding WHERE id=1`).Scan(&bound)
+	}
+	if err != nil {
+		return err
+	}
+	if bound != issuerURL {
+		return errors.New("payment database is already bound to a different issuer URL")
+	}
+	return nil
 }
 
 func (e *Engine) Submit(ctx context.Context, id, wallet, amount string) (Payment, error) {
@@ -95,11 +84,14 @@ func (e *Engine) Submit(ctx context.Context, id, wallet, amount string) (Payment
 	if amount == "0.00" {
 		return Payment{}, fmt.Errorf("%w: amount must be positive", ErrInvalidInput)
 	}
+	if err := e.checkIssuer(ctx); err != nil {
+		return Payment{}, err
+	}
 	_, err := e.db.ExecContext(ctx, `INSERT INTO payments(id,wallet_id,amount) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING`, id, wallet, amount)
 	if err != nil {
 		return Payment{}, err
 	}
-	p, err := e.Get(ctx, id)
+	p, err := e.get(ctx, id)
 	if err == nil && (p.WalletID != wallet || p.Amount != amount) {
 		return Payment{}, ErrConflict
 	}
@@ -107,13 +99,23 @@ func (e *Engine) Submit(ctx context.Context, id, wallet, amount string) (Payment
 }
 
 func (e *Engine) Get(ctx context.Context, id string) (Payment, error) {
+	if err := e.checkIssuer(ctx); err != nil {
+		return Payment{}, err
+	}
+	return e.get(ctx, id)
+}
+
+func (e *Engine) get(ctx context.Context, id string) (Payment, error) {
 	var p Payment
 	err := e.db.QueryRowContext(ctx, `SELECT id,wallet_id,amount,status,operation_id,decline_code FROM payments WHERE id=?`, id).Scan(&p.ID, &p.WalletID, &p.Amount, &p.Status, &p.OperationID, &p.DeclineCode)
 	return p, err
 }
 
 func (e *Engine) Process(ctx context.Context, id string) (Payment, error) {
-	p, err := e.Get(ctx, id)
+	if err := e.checkIssuer(ctx); err != nil {
+		return Payment{}, err
+	}
+	p, err := e.get(ctx, id)
 	if err != nil || p.Status != "pending" {
 		return p, err
 	}
@@ -125,9 +127,5 @@ func (e *Engine) Process(ctx context.Context, id string) (Payment, error) {
 	if err != nil {
 		return p, err
 	}
-	return e.Get(ctx, id)
-}
-
-func (e *Engine) Close() error {
-	return e.db.Close()
+	return e.get(ctx, id)
 }
