@@ -1,5 +1,2 @@
 /payment-lab
-/*.db
-/*.db-*
-
 /.env

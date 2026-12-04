@@ -1,17 +1,17 @@
-package payment
+package feature_test
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 
-	"github.com/drdofx/payment-lab/payment-lab/database/migrations"
+	"github.com/drdofx/payment-lab/payment-lab/payment"
+	"github.com/drdofx/payment-lab/payment-lab/services"
+	"github.com/drdofx/payment-lab/payment-lab/tests"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 )
 
 const paymentID = "648289d2-cc89-42de-b534-876e549d0440"
@@ -39,9 +39,9 @@ func TestLostIssuerResponse(t *testing.T) {
 		fmt.Fprint(w, `{"data":{"operation_id":"issuer-operation"}}`)
 	}))
 	defer issuer.Close()
-	path := filepath.Join(t.TempDir(), "payments.db")
-	ctx := context.Background()
-	engine, conn := openTestEngine(t, path, issuer.URL)
+	app := tests.New(t, laraveltest.Env(map[string]string{"ISSUER_URL": issuer.URL}))
+	ctx := app.Context()
+	engine := services.From(ctx).Payments
 	p, err := engine.Submit(ctx, paymentID, walletID, "100000")
 	if err != nil {
 		t.Fatal(err)
@@ -49,10 +49,11 @@ func TestLostIssuerResponse(t *testing.T) {
 	if _, err := engine.Process(ctx, p.ID); err == nil {
 		t.Fatal("expected lost response")
 	}
-	conn.Close()
-
-	engine, conn = openTestEngine(t, path, issuer.URL)
-	defer conn.Close()
+	issuerURL, err := payment.ParseIssuerURL(issuer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine = payment.New(db.From(ctx), issuerURL)
 	p, err = engine.Get(ctx, paymentID)
 	if err != nil || p.Status != "pending" {
 		t.Fatalf("before replay: %+v, %v", p, err)
@@ -79,15 +80,17 @@ func TestIssuerBindingAndMalformedResponse(t *testing.T) {
 		fmt.Fprint(w, `{"data":{"operation_id":"issuer-operation"}} garbage`)
 	}))
 	defer issuer.Close()
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "payments.db")
-	engine, conn := openTestEngine(t, path, issuer.URL)
-	defer conn.Close()
+	app := tests.New(t, laraveltest.Env(map[string]string{"ISSUER_URL": issuer.URL}))
+	ctx := app.Context()
+	engine := services.From(ctx).Payments
 	if _, err := engine.Submit(ctx, paymentID, walletID, "1"); err != nil {
 		t.Fatal(err)
 	}
-	other, otherConn := openTestEngine(t, path, issuer.URL+"/different-issuer")
-	defer otherConn.Close()
+	otherURL, err := payment.ParseIssuerURL(issuer.URL + "/different-issuer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := payment.New(db.From(ctx), otherURL)
 	if _, err := other.Process(ctx, paymentID); err == nil {
 		t.Error("processed payment against a different issuer")
 	}
@@ -97,22 +100,4 @@ func TestIssuerBindingAndMalformedResponse(t *testing.T) {
 	if p, err := engine.Process(ctx, paymentID); err == nil || p.Status != "pending" {
 		t.Fatalf("malformed response: %+v, %v", p, err)
 	}
-}
-
-func openTestEngine(t *testing.T, path, issuerURL string) (*Engine, *db.DB) {
-	t.Helper()
-	issuer, err := ParseIssuerURL(issuerURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	conn, err := db.Open(db.Config{URL: "sqlite:" + path}, sqlite.Driver)
-	if err != nil {
-		t.Fatal(err)
-	}
-	migrator := db.Migrator{DB: conn, Migrations: migrations.All}
-	if _, err := migrator.Migrate(t.Context()); err != nil {
-		conn.Close()
-		t.Fatal(err)
-	}
-	return New(conn, issuer), conn
 }

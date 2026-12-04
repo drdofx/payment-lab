@@ -1,5 +1,6 @@
 """Show recovery across worker processes against a running development wallet-ledger."""
 
+from contextlib import contextmanager
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -7,7 +8,6 @@ import os
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from urllib.parse import urlsplit
@@ -40,6 +40,17 @@ def wait_for_server(process, base):
         except URLError:
             time.sleep(0.05)
     raise RuntimeError("Laravel HTTP server did not become ready")
+
+
+@contextmanager
+def demo_database():
+    name = "payment_demo_" + uuid.uuid4().hex
+    exec_postgres = ["docker", "compose", "exec", "-T", "postgres"]
+    subprocess.run([*exec_postgres, "createdb", "-U", "payment_lab", name], check=True)
+    try:
+        yield f"postgres://payment_lab:payment_lab_dev@127.0.0.1:5432/{name}?sslmode=disable"
+    finally:
+        subprocess.run([*exec_postgres, "dropdb", "-U", "payment_lab", name], check=True)
 
 
 def demo(base, binary):
@@ -79,9 +90,9 @@ def demo(base, binary):
     with ThreadingHTTPServer(("127.0.0.1", 0), DropFirstResponse) as proxy:
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         try:
-            with tempfile.TemporaryDirectory() as directory:
+            with demo_database() as database_url:
                 env = dict(os.environ, ISSUER_URL=f"http://127.0.0.1:{proxy.server_port}",
-                           PAYMENT_DB=os.path.join(directory, "payments.db"))
+                           DATABASE_URL=database_url)
 
                 subprocess.run([binary, "migrate", "--force"], env=env, check=True)
                 with socket.socket() as listener:

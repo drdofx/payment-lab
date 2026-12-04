@@ -9,7 +9,7 @@ flowchart LR
     Merchant["Merchant client"]
     API["Laravel Go API"]
     Worker["Laravel Go queue worker"]
-    LabDB[("Payment Lab SQLite<br/>Payments and queue jobs")]
+    LabDB[("Payment Lab PostgreSQL<br/>Payments and queue jobs")]
     Issuer["wallet-ledger issuer API"]
     IssuerDB[("Issuer MySQL<br/>Wallet balances, operations, and ledger")]
 
@@ -39,7 +39,7 @@ In the demo, the customer's wallet balance changes from Rp150,000 to Rp50,000, w
 sequenceDiagram
     actor M as Merchant
     participant A as Laravel Go API
-    participant D as Payment Lab SQLite
+    participant D as Payment Lab PostgreSQL
     participant W1 as First worker
     participant I as wallet-ledger
     participant W2 as Next worker

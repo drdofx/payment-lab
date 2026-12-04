@@ -58,7 +58,7 @@ func (e *Engine) checkIssuer(ctx context.Context) error {
 	var bound string
 	err := e.db.QueryRowContext(ctx, `SELECT url FROM issuer_binding WHERE id=1`).Scan(&bound)
 	if errors.Is(err, sql.ErrNoRows) {
-		if _, err := e.db.ExecContext(ctx, `INSERT INTO issuer_binding(id,url) VALUES(1,?) ON CONFLICT(id) DO NOTHING`, issuerURL); err != nil {
+		if _, err := e.db.ExecContext(ctx, `INSERT INTO issuer_binding(id,url) VALUES(1,$1) ON CONFLICT(id) DO NOTHING`, issuerURL); err != nil {
 			return err
 		}
 		err = e.db.QueryRowContext(ctx, `SELECT url FROM issuer_binding WHERE id=1`).Scan(&bound)
@@ -87,7 +87,7 @@ func (e *Engine) Submit(ctx context.Context, id, wallet, amount string) (Payment
 	if err := e.checkIssuer(ctx); err != nil {
 		return Payment{}, err
 	}
-	_, err := e.db.ExecContext(ctx, `INSERT INTO payments(id,wallet_id,amount) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING`, id, wallet, amount)
+	_, err := e.db.ExecContext(ctx, `INSERT INTO payments(id,wallet_id,amount) VALUES($1,$2,$3) ON CONFLICT(id) DO NOTHING`, id, wallet, amount)
 	if err != nil {
 		return Payment{}, err
 	}
@@ -107,7 +107,7 @@ func (e *Engine) Get(ctx context.Context, id string) (Payment, error) {
 
 func (e *Engine) get(ctx context.Context, id string) (Payment, error) {
 	var p Payment
-	err := e.db.QueryRowContext(ctx, `SELECT id,wallet_id,amount,status,operation_id,decline_code FROM payments WHERE id=?`, id).Scan(&p.ID, &p.WalletID, &p.Amount, &p.Status, &p.OperationID, &p.DeclineCode)
+	err := e.db.QueryRowContext(ctx, `SELECT id,wallet_id,amount,status,operation_id,decline_code FROM payments WHERE id=$1`, id).Scan(&p.ID, &p.WalletID, &p.Amount, &p.Status, &p.OperationID, &p.DeclineCode)
 	return p, err
 }
 
@@ -123,7 +123,7 @@ func (e *Engine) Process(ctx context.Context, id string) (Payment, error) {
 	if err != nil {
 		return p, err
 	}
-	_, err = e.db.ExecContext(ctx, `UPDATE payments SET status=?,operation_id=?,decline_code=? WHERE id=? AND status='pending'`, status, operation, decline, id)
+	_, err = e.db.ExecContext(ctx, `UPDATE payments SET status=$1,operation_id=$2,decline_code=$3 WHERE id=$4 AND status='pending'`, status, operation, decline, id)
 	if err != nil {
 		return p, err
 	}
