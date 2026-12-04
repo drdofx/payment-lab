@@ -5,22 +5,19 @@ The **issuer** is the institution or service that provides the customer's paymen
 ## Components and data movement
 
 ```mermaid
-flowchart LR
+flowchart TB
     Merchant["Merchant client"]
     API["Laravel Go API"]
-    Worker["Laravel Go queue worker"]
     LabDB[("Payment Lab PostgreSQL<br/>Payments and queue jobs")]
-    Issuer["wallet-ledger issuer API"]
-    IssuerDB[("Issuer MySQL<br/>Wallet balances, operations, and ledger")]
+    Worker["Laravel Go queue worker"]
+    Issuer["Wallet Ledger API"]
+    IssuerDB[("Issuer MySQL<br/>Balances, operations, and ledger")]
 
-    Merchant -->|"POST payment with wallet ID, amount, and idempotency key"| API
-    Merchant -->|"GET payment status by payment ID"| API
-    API -->|"Store payment, then enqueue its ID"| LabDB
-    LabDB -->|"Pending job and stored payment input"| Worker
-    Worker -->|"POST wallet debit using the same idempotency key"| Issuer
-    Issuer -->|"Check balance and commit operation, balance, and ledger entry"| IssuerDB
-    Issuer -->|"Debit result and issuer operation ID on success"| Worker
-    Worker -->|"Record final status and issuer result"| LabDB
+    Merchant <-->|"Submit or check payment"| API
+    API <-->|"Store or read payment"| LabDB
+    LabDB <-->|"Job input and final status"| Worker
+    Worker <-->|"Debit request and result"| Issuer
+    Issuer <-->|"Commit debit or replay result"| IssuerDB
 ```
 
 | Data | Stored by | Role |
