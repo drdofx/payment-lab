@@ -25,8 +25,10 @@ func TestPaymentRoutesAndWorker(t *testing.T) {
 	const wallet = "c3c15799-3cd2-46b5-aa6c-e88313d01c7e"
 	client := app.WithHeader("Idempotency-Key", id)
 	route := "/api/payments"
-	client.PostJSON(route, map[string]string{"wallet_id": wallet}).AssertStatus(422)
-	client.PostJSON(route, map[string]string{"wallet_id": wallet, "amount": "1.005"}).AssertStatus(422)
+	client.Get(route + "/" + id).AssertStatus(404)
+	client.PostJSON(route, map[string]string{"wallet_id": wallet}).AssertStatus(422).AssertInvalid("amount")
+	client.PostJSON(route, map[string]string{"wallet_id": "invalid", "amount": "0.00"}).AssertStatus(422).AssertInvalid("wallet_id", "amount")
+	client.PostJSON(route, map[string]string{"wallet_id": wallet, "amount": "1.005"}).AssertStatus(422).AssertInvalid("amount")
 	client.PostJSON(route, map[string]string{"wallet_id": wallet, "amount": "100000"}).AssertStatus(202)
 	client.PostJSON(route, map[string]string{"wallet_id": wallet, "amount": "1"}).AssertStatus(409)
 	ctx := app.Context()

@@ -47,7 +47,8 @@ curl -fsS "http://localhost:8081/api/payments/$PAYMENT_ID"
 
 - [Bootstrap](bootstrap/app.go) wires the API, database, jobs, and application services.
 - [API routes](routes/api.go) call the [payment handlers](handlers/payments/payments.go). Handlers and [jobs](jobs/) share the payment engine through [services](services/services.go).
-- [Database migrations](database/migrations/) manage the queue and payment tables.
+- [Database migrations](database/migrations/) manage the queue and payment tables with Laravel’s migration runner and schema builder.
+- The [payment model](models/payment.go) maps PostgreSQL rows. The engine uses Laravel’s query builders for conflict-safe inserts and guarded status updates. The form and engine share the ID and amount checks.
 - [Feature tests](tests/feature/) boot the same Laravel configuration as the app. The [payment engine](payment/) owns payment state transitions and issuer calls.
 
 With local PostgreSQL running and `.env` configured, run `go test ./...` for the API and engine tests. Laravel's test helper provisions an isolated test database. See the [flow and data movement diagrams](../docs/flows.md), [spec](../docs/spec.md), and [plan](../docs/plan.md) for the current milestone and next steps.

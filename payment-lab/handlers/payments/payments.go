@@ -1,13 +1,14 @@
 package payments
 
 import (
-	"database/sql"
+	"context"
 	"errors"
 	"net/http"
 
 	"github.com/drdofx/payment-lab/payment-lab/jobs"
 	"github.com/drdofx/payment-lab/payment-lab/payment"
 	"github.com/drdofx/payment-lab/payment-lab/services"
+	"go.laravel.com/db"
 	"go.laravel.com/queue"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -21,8 +22,18 @@ type paymentInput struct {
 
 func (input *paymentInput) Rules() validation.Rules {
 	return validation.For(input,
-		rule.Field(&input.WalletID, rule.Required),
-		rule.Field(&input.Amount, rule.Required),
+		rule.Field(&input.WalletID, rule.Bail, rule.Required, rule.Func(func(_ context.Context, field validation.Field) error {
+			if !payment.ValidID(field.String()) {
+				return field.Fail("wallet ID must be a lowercase UUID")
+			}
+			return nil
+		})),
+		rule.Field(&input.Amount, rule.Bail, rule.Required, rule.Func(func(_ context.Context, field validation.Field) error {
+			if _, err := payment.NormalizeAmount(field.String()); err != nil {
+				return field.Fail(err.Error())
+			}
+			return nil
+		})),
 	)
 }
 
@@ -53,7 +64,7 @@ func Store(r *web.Request) *web.Response {
 func Show(r *web.Request) *web.Response {
 	engine := services.From(r).Payments
 	p, err := engine.Get(r, r.PathValue("id"))
-	if errors.Is(err, sql.ErrNoRows) {
+	if db.IsNotFound(err) {
 		return web.Abort(http.StatusNotFound)
 	}
 	if err != nil {

@@ -2,38 +2,23 @@ package payment
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"time"
+
+	"github.com/drdofx/payment-lab/payment-lab/models"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 var ErrInvalidInput = errors.New("invalid payment input")
 var ErrConflict = errors.New("payment ID was already used for different input")
 
-var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-var amountPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,17})(\.[0-9]{1,2})?$`)
-
-type Payment struct {
-	ID          string `json:"id"`
-	WalletID    string `json:"wallet_id"`
-	Amount      string `json:"amount"`
-	Status      string `json:"status"`
-	OperationID string `json:"operation_id,omitempty"`
-	DeclineCode string `json:"decline_code,omitempty"`
-}
-
-type Database interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}
-
 type Engine struct {
-	db     Database
+	db     *db.DB
 	issuer *url.URL
 	client *http.Client
 }
@@ -46,7 +31,7 @@ func ParseIssuerURL(issuer string) (*url.URL, error) {
 	return base, nil
 }
 
-func New(database Database, issuer *url.URL) *Engine {
+func New(database *db.DB, issuer *url.URL) *Engine {
 	return &Engine{db: database, issuer: issuer, client: &http.Client{
 		Timeout:       5 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -55,13 +40,13 @@ func New(database Database, issuer *url.URL) *Engine {
 
 func (e *Engine) checkIssuer(ctx context.Context) error {
 	issuerURL := strings.TrimRight(e.issuer.String(), "/")
-	var bound string
-	err := e.db.QueryRowContext(ctx, `SELECT url FROM issuer_binding WHERE id=1`).Scan(&bound)
-	if errors.Is(err, sql.ErrNoRows) {
-		if _, err := e.db.ExecContext(ctx, `INSERT INTO issuer_binding(id,url) VALUES(1,$1) ON CONFLICT(id) DO NOTHING`, issuerURL); err != nil {
+	binding := db.Table("issuer_binding").On(e.db)
+	bound, err := binding.WhereEq("id", 1).Value[string](ctx, "url")
+	if db.IsNotFound(err) {
+		if _, err := binding.Upsert(ctx, []db.Values{{"id": 1, "url": issuerURL}}, []string{"id"}, []string{}); err != nil {
 			return err
 		}
-		err = e.db.QueryRowContext(ctx, `SELECT url FROM issuer_binding WHERE id=1`).Scan(&bound)
+		bound, err = binding.WhereEq("id", 1).Value[string](ctx, "url")
 	}
 	if err != nil {
 		return err
@@ -72,48 +57,43 @@ func (e *Engine) checkIssuer(ctx context.Context) error {
 	return nil
 }
 
-func (e *Engine) Submit(ctx context.Context, id, wallet, amount string) (Payment, error) {
-	if !uuidPattern.MatchString(id) || !uuidPattern.MatchString(wallet) {
-		return Payment{}, fmt.Errorf("%w: payment and wallet IDs must be lowercase UUIDs", ErrInvalidInput)
+func (e *Engine) Submit(ctx context.Context, id, wallet, amount string) (models.Payment, error) {
+	if !ValidID(id) || !ValidID(wallet) {
+		return models.Payment{}, fmt.Errorf("%w: payment and wallet IDs must be lowercase UUIDs", ErrInvalidInput)
 	}
-	if !amountPattern.MatchString(amount) {
-		return Payment{}, fmt.Errorf("%w: amount must have up to 18 integer digits and two decimal digits", ErrInvalidInput)
-	}
-	whole, fraction, _ := strings.Cut(amount, ".")
-	amount = whole + "." + (fraction + "00")[:2]
-	if amount == "0.00" {
-		return Payment{}, fmt.Errorf("%w: amount must be positive", ErrInvalidInput)
+	amount, err := NormalizeAmount(amount)
+	if err != nil {
+		return models.Payment{}, fmt.Errorf("%w: %w", ErrInvalidInput, err)
 	}
 	if err := e.checkIssuer(ctx); err != nil {
-		return Payment{}, err
+		return models.Payment{}, err
 	}
-	_, err := e.db.ExecContext(ctx, `INSERT INTO payments(id,wallet_id,amount) VALUES($1,$2,$3) ON CONFLICT(id) DO NOTHING`, id, wallet, amount)
+	_, err = db.Table("payments").On(e.db).Upsert(ctx,
+		[]db.Values{{"id": id, "wallet_id": wallet, "amount": amount}}, []string{"id"}, []string{})
 	if err != nil {
-		return Payment{}, err
+		return models.Payment{}, err
 	}
 	p, err := e.get(ctx, id)
 	if err == nil && (p.WalletID != wallet || p.Amount != amount) {
-		return Payment{}, ErrConflict
+		return models.Payment{}, ErrConflict
 	}
 	return p, err
 }
 
-func (e *Engine) Get(ctx context.Context, id string) (Payment, error) {
+func (e *Engine) Get(ctx context.Context, id string) (models.Payment, error) {
 	if err := e.checkIssuer(ctx); err != nil {
-		return Payment{}, err
+		return models.Payment{}, err
 	}
 	return e.get(ctx, id)
 }
 
-func (e *Engine) get(ctx context.Context, id string) (Payment, error) {
-	var p Payment
-	err := e.db.QueryRowContext(ctx, `SELECT id,wallet_id,amount,status,operation_id,decline_code FROM payments WHERE id=$1`, id).Scan(&p.ID, &p.WalletID, &p.Amount, &p.Status, &p.OperationID, &p.DeclineCode)
-	return p, err
+func (e *Engine) get(ctx context.Context, id string) (models.Payment, error) {
+	return model.Query[models.Payment]().On(e.db).Find(ctx, id)
 }
 
-func (e *Engine) Process(ctx context.Context, id string) (Payment, error) {
+func (e *Engine) Process(ctx context.Context, id string) (models.Payment, error) {
 	if err := e.checkIssuer(ctx); err != nil {
-		return Payment{}, err
+		return models.Payment{}, err
 	}
 	p, err := e.get(ctx, id)
 	if err != nil || p.Status != "pending" {
@@ -123,7 +103,8 @@ func (e *Engine) Process(ctx context.Context, id string) (Payment, error) {
 	if err != nil {
 		return p, err
 	}
-	_, err = e.db.ExecContext(ctx, `UPDATE payments SET status=$1,operation_id=$2,decline_code=$3 WHERE id=$4 AND status='pending'`, status, operation, decline, id)
+	_, err = model.Query[models.Payment]().On(e.db).WhereEq("id", id).WhereEq("status", "pending").
+		Update(ctx, db.Values{"status": status, "operation_id": operation, "decline_code": decline})
 	if err != nil {
 		return p, err
 	}

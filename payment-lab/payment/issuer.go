@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/drdofx/payment-lab/payment-lab/models"
 )
 
-func (e *Engine) debit(ctx context.Context, p Payment) (status, operation, decline string, err error) {
+func (e *Engine) debit(ctx context.Context, p models.Payment) (status, operation, decline string, err error) {
 	endpoint := e.issuer.JoinPath("api", "v1", "wallets", p.WalletID, "pay")
 	// submit guarantees that the canonical amount contains only decimal digits and a dot.
 	body := bytes.NewBufferString(`{"amount":"` + p.Amount + `"}`)
