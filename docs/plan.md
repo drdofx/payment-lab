@@ -10,7 +10,9 @@
 - [x] Reconcile a partner CSV snapshot against successful payments by issuer operation ID. Report matches, missing records on either side, and amount or currency mismatches. Verify repeatable output.
 - [x] Run the Payment Lab API, worker, and migrations in Compose. Verified startup on a fresh database and a payment-to-reconciliation run.
 - [x] Schedule a bounded recovery sweep for stale pending payments. Verify orphaned payments can be requeued and replay the original issuer operation.
-- [ ] In wallet-ledger, design balanced journals for top-up, transfer, payment and payout, including treatment of existing balances.
+- [x] Draft the [double-entry design](double-entry.md) for top-up, transfer, payment, and existing wallet balances.
+- [ ] Implement balanced journals and the opening balance cutover in Wallet Ledger.
+- [ ] Design payout and settlement against merchant payable.
 
 ## Payment Lab framework conventions
 
