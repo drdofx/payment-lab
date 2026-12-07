@@ -130,3 +130,32 @@ Expect one `matched` result with that operation ID. If this lab database contain
 | `missing_partner` | Successful payment has no corresponding partner operation |
 
 Try changing the amount or currency on the CSV row, adding a row with a new operation ID, or leaving only the header. Run the command again to see the discrepancy categories. Running it twice with unchanged inputs produces the same JSON. The command only reads inputs and outputs a report. Invalid rows or duplicate operation IDs produce an error before a report is emitted.
+
+## Run Payment Lab entirely in Compose
+
+Start Wallet Ledger first and wait for its readiness endpoint as shown above. Then, from `payment-lab/`:
+
+```sh
+docker compose -f compose.stack.yaml up -d --build
+docker compose -f compose.stack.yaml ps -a
+curl -fsS http://127.0.0.1:8081/up
+```
+
+The stack uses one Payment Lab image. Compose waits for PostgreSQL, runs `migrate --force` once, then starts the API and worker after migrations succeed. Expect the migration container to exit with status 0. The worker reaches Wallet Ledger as `http://api:8080` on the existing Wallet Ledger Compose network.
+
+This stack has its own PostgreSQL volume and keeps PostgreSQL on the Compose network. A first run starts with an empty payment database. If the host Go API is already using port 8081, set `PAYMENT_STACK_HTTP_PORT=8082` before bringing the stack up and use that port for the checks.
+
+Follow the same wallet and payment steps above with `lab=http://127.0.0.1:8081/api` or your chosen port. The worker runs in Compose, and issuer calls from your terminal still use port 8080. After creating the partner CSV, run the reconciliation command inside the Payment Lab image:
+
+```sh
+docker compose -f compose.stack.yaml run --rm --no-deps -T \
+  payment-api payments:reconcile /dev/stdin IDR < /tmp/payment-lab-partner.csv
+```
+
+This is a single-host lab setup. The API binds to loopback on the host. For different database credentials, set both `PAYMENT_STACK_DB_PASSWORD` and `PAYMENT_STACK_DATABASE_URL` before initialization.
+
+Stop the Payment Lab stack and keep its database volume with:
+
+```sh
+docker compose -f compose.stack.yaml down
+```

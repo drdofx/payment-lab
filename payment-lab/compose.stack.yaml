@@ -1,0 +1,65 @@
+name: payment-lab-stack
+
+x-payment-app: &payment-app
+  image: localhost/payment-lab:local
+  environment:
+    APP_ENV: production
+    APP_URL: "http://127.0.0.1:${PAYMENT_STACK_HTTP_PORT:-8081}"
+    DATABASE_URL: "${PAYMENT_STACK_DATABASE_URL:-postgres://payment_lab:payment_lab_dev@postgres:5432/payment_lab?sslmode=disable}"
+    ISSUER_URL: http://api:8080
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17
+    environment:
+      POSTGRES_DB: payment_lab
+      POSTGRES_USER: payment_lab
+      POSTGRES_PASSWORD: "${PAYMENT_STACK_DB_PASSWORD:-payment_lab_dev}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U payment_lab -d payment_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    <<: *payment-app
+    command: ["migrate", "--force"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  payment-api:
+    <<: *payment-app
+    build: .
+    command: ["serve", "--host", "0.0.0.0", "--port", "8081"]
+    ports:
+      - "127.0.0.1:${PAYMENT_STACK_HTTP_PORT:-8081}:8081"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    restart: unless-stopped
+
+  worker:
+    <<: *payment-app
+    command: ["queue:work"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - default
+      - issuer
+    init: true
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  default: {}
+  issuer:
+    name: wallet-ledger_default
+    external: true

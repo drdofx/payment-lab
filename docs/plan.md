@@ -8,6 +8,7 @@
 - [x] Switch the payment service and database queue to PostgreSQL. Verify the recovery demo and document manual testing.
 - [x] Align Payment Lab's schema, model reads, and form validation with Laravel Go before starting reconciliation. Verified on fresh PostgreSQL and with a job queued by the previous version.
 - [x] Reconcile a partner CSV snapshot against successful payments by issuer operation ID. Report matches, missing records on either side, and amount or currency mismatches. Verify repeatable output.
+- [x] Run the Payment Lab API, worker, and migrations in Compose. Verified startup on a fresh database and a payment-to-reconciliation run.
 - [ ] Schedule a recovery pass for stranded payments.
 - [ ] In wallet-ledger, design balanced journals for top-up, transfer, payment and payout, including treatment of existing balances.
 

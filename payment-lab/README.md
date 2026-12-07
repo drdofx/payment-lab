@@ -43,6 +43,10 @@ curl -fsS "http://localhost:8081/api/payments/$PAYMENT_ID"
 - `DATABASE_URL` configures Laravel's PostgreSQL connection. Use the same URL from the server and worker. The example credentials and API bind address are for local development.
 - Jobs get up to three attempts with a two-second delay after a failed attempt. If enqueue fails or the job exhausts its attempts, submit the same ID, wallet and amount again.
 
+## Run the containerized stack
+
+Use `docker compose -f compose.stack.yaml up -d --build` after starting Wallet Ledger. It builds one image for the API, worker, and one-shot migration service. This stack uses a separate PostgreSQL volume from the host Go setup. [Compose setup and manual checks](../docs/manual-testing.md#run-payment-lab-entirely-in-compose)
+
 ## Reconcile payments
 
 Run `go run . payments:reconcile /path/to/partner.csv IDR` to compare the partner snapshot against all successful payments in a single-currency lab database. The command prints a JSON report. The manual guide has an example based on a real issuer operation ID. [Manual reconciliation test](../docs/manual-testing.md#reconcile-a-partner-snapshot)

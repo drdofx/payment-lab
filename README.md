@@ -26,7 +26,7 @@ Wait for [issuer and PostgreSQL readiness](docs/manual-testing.md#start-the-serv
 
 ## Continue development
 
-- [Manual testing](docs/manual-testing.md) walks through payment success, duplicate requests, and declines.
+- [Manual testing](docs/manual-testing.md) walks through payment success, duplicate requests, and declines. [Full Compose setup](docs/manual-testing.md#run-payment-lab-entirely-in-compose) runs the API, worker, and migrations in containers.
 
 - [Background and flows](docs/flows.md) covers issuer responsibilities, data movement, retries, and CSV reconciliation.
 - [Payment spec](docs/spec.md) describes the API contract and expected behavior.
