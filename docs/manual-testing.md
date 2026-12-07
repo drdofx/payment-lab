@@ -26,6 +26,8 @@ go run . migrate
 go run . serve --port 8081
 ```
 
+If you already copied an older template, add `APP_ENV=local` to your existing `.env` before running migrations. Laravel prompts for confirmation when the environment defaults to production.
+
 Open a second terminal in `payment-lab/` and run `go run . queue:work`. The API and worker read the same `DATABASE_URL` and `ISSUER_URL`.
 
 ## Create and fund a test wallet
