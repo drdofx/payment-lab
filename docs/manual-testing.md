@@ -99,3 +99,32 @@ curl -fsS "$lab/payments/$declined_id" | jq
 Check the issuer balance and ledger again. They should still show Rp50,000 and exactly one payment debit.
 
 To check recovery when the response is **lost after the debit commits**, follow the [fault-injection demo](../payment-lab/README.md#run-the-demo). It uses its own temporary PostgreSQL database and a new wallet, so it can run alongside the manual test.
+
+## Reconcile a partner snapshot
+
+On a fresh lab database after the successful payment above, read the issuer operation ID from the ledger, then create a partner CSV:
+
+```sh
+operation_id=$(
+  curl -fsS "$issuer/wallets/$wallet_id/ledger" |
+  jq -er '.data.entries[] | select(.type == "PAYMENT") | .operation_id'
+)
+printf 'operation_id,amount,currency\n%s,100000.00,IDR\n' "$operation_id" > /tmp/payment-lab-partner.csv
+```
+
+From `payment-lab/`, run:
+
+```sh
+go run . payments:reconcile /tmp/payment-lab-partner.csv IDR
+```
+
+Expect one `matched` result with that operation ID. If this lab database contains other successful payments, include them in the CSV to represent a complete snapshot. The command compares all successful payments in the database in one configured local currency.
+
+| Report status | Meaning |
+| --- | --- |
+| `matched` | Operation ID, normalized amount, and currency agree |
+| `mismatch` | Operation ID agrees, but amount or currency differs |
+| `missing_lab` | Partner operation has no corresponding successful payment |
+| `missing_partner` | Successful payment has no corresponding partner operation |
+
+Try changing the amount or currency on the CSV row, adding a row with a new operation ID, or leaving only the header. Run the command again to see the discrepancy categories. Running it twice with unchanged inputs produces the same JSON. The command only reads inputs and outputs a report. Invalid rows or duplicate operation IDs produce an error before a report is emitted.

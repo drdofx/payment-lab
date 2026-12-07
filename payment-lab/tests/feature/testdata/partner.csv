@@ -1,0 +1,5 @@
+operation_id,amount,currency
+op-matched,100,IDR
+op-missing-lab,10.00,IDR
+op-amount-mismatch,30.01,IDR
+op-currency-mismatch,40.00,USD

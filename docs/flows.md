@@ -61,11 +61,11 @@ sequenceDiagram
 
 A definitive business rejection, such as insufficient balance, ends in `declined`. A timeout leaves the outcome unknown and the payment `pending`. Payment persistence and queue dispatch are separate writes. If dispatch fails or retries run out, resubmit the same ID, wallet, and amount to queue the pending payment again.
 
-## Planned reconciliation flow
+## CSV reconciliation flow
 
 ```mermaid
 flowchart LR
-    Lab["Payment Lab records"]
+    Lab["Successful Payment Lab records"]
     CSV["Partner CSV"]
     Match["Match by issuer operation ID<br/>Compare amount and currency"]
     Report["Report matches, missing records, and mismatches"]
@@ -75,4 +75,4 @@ flowchart LR
     Match --> Report
 ```
 
-For the first recon scenario, use one currency and configure it for that run. Current Payment Lab records have the amount and issuer operation ID. The CSV format and how to supply the local currency for comparison are part of the [reconciliation milestone](plan.md).
+The Laravel command compares the complete partner snapshot against all successful payments in the lab database. Pass one local currency per run. The report shows the values from each side where present. [Manual testing guide](manual-testing.md#reconcile-a-partner-snapshot)

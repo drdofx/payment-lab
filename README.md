@@ -1,6 +1,6 @@
 # Payment Lab
 
-Payment Lab is a sandbox for exploring wallet payments, from submitting a payment and tracking its status to posting a debit in the issuer's ledger. It pairs a Laravel Go payment service with a Go and MySQL wallet issuer. CSV reconciliation is the next milestone.
+Payment Lab is a sandbox for exploring wallet payments, from submitting a payment and tracking its status to posting a debit in the issuer's ledger. It pairs a Laravel Go payment service with a Go and MySQL wallet issuer. A Laravel console command compares successful payments with a partner CSV snapshot.
 
 | Directory | Role |
 | --- | --- |
@@ -28,9 +28,9 @@ Wait for [issuer and PostgreSQL readiness](docs/manual-testing.md#start-the-serv
 
 - [Manual testing](docs/manual-testing.md) walks through payment success, duplicate requests, and declines.
 
-- [Background and flows](docs/flows.md) covers issuer responsibilities, data movement, retries, and the proposed reconciliation flow.
+- [Background and flows](docs/flows.md) covers issuer responsibilities, data movement, retries, and CSV reconciliation.
 - [Payment spec](docs/spec.md) describes the API contract and expected behavior.
-- [Implementation plan](docs/plan.md) tracks the next milestone, CSV reconciliation against issuer operation IDs.
+- [Implementation plan](docs/plan.md) tracks completed work and remaining milestones.
 
 Run tests from both modules. For Payment Lab, start PostgreSQL and copy `payment-lab/.env.example` to `payment-lab/.env` first:
 

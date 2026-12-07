@@ -7,7 +7,7 @@
 - [x] Align the Laravel app layout with the framework conventions and verify existing SQLite data and queued jobs survive the update.
 - [x] Switch the payment service and database queue to PostgreSQL. Verify the recovery demo and document manual testing.
 - [x] Align Payment Lab's schema, model reads, and form validation with Laravel Go before starting reconciliation. Verified on fresh PostgreSQL and with a job queued by the previous version.
-- [ ] Reconciliation milestone: define a partner CSV fixture with match, missing-side and amount mismatch cases. Match using the issuer operation ID and compare canonical amount and currency. Add a repeatable report.
+- [x] Reconcile a partner CSV snapshot against successful payments by issuer operation ID. Report matches, missing records on either side, and amount or currency mismatches. Verify repeatable output.
 - [ ] Schedule a recovery pass for stranded payments.
 - [ ] In wallet-ledger, design balanced journals for top-up, transfer, payment and payout, including treatment of existing balances.
 

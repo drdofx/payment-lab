@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"github.com/drdofx/payment-lab/payment-lab/commands"
 	"github.com/drdofx/payment-lab/payment-lab/database/migrations"
 	"github.com/drdofx/payment-lab/payment-lab/jobs"
 	"github.com/drdofx/payment-lab/payment-lab/routes"
@@ -18,6 +19,7 @@ func Options() laravel.Options {
 		Migrations: migrations.All,
 		Routes:     laravel.Routes{Health: "/up", API: routes.API},
 		Jobs:       jobs.All,
+		Commands:   commands.All,
 		Services:   laravel.BuildServices(services.New),
 	}
 }

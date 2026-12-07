@@ -11,4 +11,4 @@ The Laravel Go service exposes POST /api/payments with an Idempotency-Key header
 
 Queue dispatch follows payment persistence as a separate write. A failed enqueue leaves a recoverable pending payment. Resubmitting an identical pending payment queues it again. Laravel’s built-in worker processes jobs whose retry delay has elapsed. A killed worker's reserved job becomes eligible after the queue lease expires.
 
-CSV reconciliation and upgrading wallet-ledger to double-entry are separate milestones.
+The reconciliation command compares a complete partner CSV snapshot against all successful payments by issuer operation ID. It compares exact decimal amounts and uses the supplied currency for the lab side because payment records have no currency field. The command reports matches, mismatches, and missing records on either side. It writes JSON to stdout in operation ID order and rejects duplicate operation IDs or invalid input. An unchanged snapshot and unchanged successful payments produce the same report.
