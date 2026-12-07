@@ -43,6 +43,13 @@ func (s *Pay) Execute(ctx context.Context, command AmountCommand) (StoredRespons
 		if err := repos.Ledger().Append(ctx, entry); err != nil {
 			return StoredResponse{}, err
 		}
+		if err := repos.Ledger().PostJournal(ctx, domain.Journal{
+			OperationID: operationID, Currency: wallet.Currency(),
+			DebitAccount: domain.WalletAccount(wallet.ID()), CreditAccount: domain.MerchantPayable,
+			Amount: command.Amount, CreatedAt: now,
+		}); err != nil {
+			return StoredResponse{}, err
+		}
 		return walletResponse(200, operationID, wallet), nil
 	})
 }

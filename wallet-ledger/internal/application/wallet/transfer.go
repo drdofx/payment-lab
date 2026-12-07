@@ -77,6 +77,13 @@ func (s *Transfer) Execute(ctx context.Context, command TransferCommand) (Stored
 		if err := repos.Ledger().Append(ctx, out, in); err != nil {
 			return StoredResponse{}, err
 		}
+		if err := repos.Ledger().PostJournal(ctx, domain.Journal{
+			OperationID: operationID, Currency: source.Currency(),
+			DebitAccount: domain.WalletAccount(source.ID()), CreditAccount: domain.WalletAccount(destination.ID()),
+			Amount: command.Amount, CreatedAt: now,
+		}); err != nil {
+			return StoredResponse{}, err
+		}
 		return jsonResponse(200, map[string]any{"data": map[string]string{
 			"operation_id":          operationID,
 			"source_wallet_id":      source.ID(),

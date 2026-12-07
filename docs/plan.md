@@ -11,7 +11,7 @@
 - [x] Run the Payment Lab API, worker, and migrations in Compose. Verified startup on a fresh database and a payment-to-reconciliation run.
 - [x] Schedule a bounded recovery sweep for stale pending payments. Verify orphaned payments can be requeued and replay the original issuer operation.
 - [x] Draft the [double-entry design](double-entry.md) for top-up, transfer, payment, and existing wallet balances.
-- [ ] Implement balanced journals and the opening balance cutover in Wallet Ledger.
+- [x] Implement balanced journals and the opening balance cutover in Wallet Ledger. Verify atomic posting, one journal per idempotent operation, and repeatable opening balances.
 - [ ] Design payout and settlement against merchant payable.
 
 ## Payment Lab framework conventions

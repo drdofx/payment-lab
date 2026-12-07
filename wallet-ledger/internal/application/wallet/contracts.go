@@ -38,6 +38,7 @@ type OperationRepository interface {
 
 type LedgerRepository interface {
 	Append(context.Context, ...domain.LedgerEntry) error
+	PostJournal(context.Context, domain.Journal) error
 	ListByWallet(context.Context, string, LedgerCursor, int) ([]domain.LedgerEntry, error)
 	SumByWallet(context.Context, string) (domain.Money, error)
 }

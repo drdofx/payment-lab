@@ -31,6 +31,16 @@ func (r *WalletRepository) Create(ctx context.Context, wallet *domain.Wallet) er
 	if err != nil {
 		return fmt.Errorf("insert wallet: %w", err)
 	}
+	currency := wallet.Currency().String()
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO ledger_accounts (currency, code, wallet_id) VALUES (?, ?, ?)`,
+		currency, domain.WalletAccount(wallet.ID()), wallet.ID()); err != nil {
+		return fmt.Errorf("insert wallet liability account: %w", err)
+	}
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO ledger_accounts (currency, code) VALUES (?, ?), (?, ?)
+        ON DUPLICATE KEY UPDATE code = ledger_accounts.code`,
+		currency, domain.FundingClearing, currency, domain.MerchantPayable); err != nil {
+		return fmt.Errorf("ensure operator accounts: %w", err)
+	}
 	return nil
 }
 

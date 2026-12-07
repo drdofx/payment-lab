@@ -24,6 +24,10 @@ func TestWalletRepositoryCreatesAndReadsExactDecimal(t *testing.T) {
 	mock.ExpectExec("INSERT INTO wallets").WithArgs(
 		"wallet-1", "owner-wallet-1", "USD", "12.50", "ACTIVE", w.CreatedAt(), w.UpdatedAt(),
 	).WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectExec("INSERT INTO ledger_accounts").WithArgs("USD", "wallet:wallet-1", "wallet-1").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("INSERT INTO ledger_accounts").WithArgs("USD", "funding_clearing", "USD", "merchant_payable").
+		WillReturnResult(sqlmock.NewResult(0, 2))
 	if err := repo.Create(context.Background(), w); err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ Use the wallet operator's accounting perspective. Wallet balances are liabilitie
 | Successful wallet payment | Customer wallet liability | Merchant payable |
 | Opening balance for an existing wallet | Opening balance clearing | Customer wallet liability |
 
-A top-up represents funding accepted by the simulator. The funding clearing balance records that assumption. It is not evidence of an external cash deposit. The opening balance clearing account records the converted liability without making assumptions about historical cash or merchant settlements. Merchant payable starts at zero and covers payments posted after cutover.
+A top-up represents funding accepted by the simulator. The funding clearing balance models that accepted funding within the simulator. The opening balance clearing account records the converted liability without making assumptions about historical cash or merchant settlements. Merchant payable starts at zero and covers payments posted after cutover.
 
 Example in IDR. Top up wallet A by 150,000, transfer 25,000 from A to B, then pay 100,000 from A. A and B each end at 25,000, and merchant payable is 100,000. Funding clearing has a debit balance of 150,000, which equals total wallet liabilities plus merchant payable in this scenario.
 
@@ -23,14 +23,14 @@ Two viable approaches are to reconstruct journals from every historical wallet m
 
 For the first version, store one append-only journal row with a debit account, a credit account, a currency, and one positive exact-decimal amount. These operations each have exactly two legs. Composite foreign keys from each account reference and the journal currency keep both accounts in the same currency. A check requires the accounts to differ. This shape makes the two sides equal by construction. Enforce one liability account per wallet and one operator account per purpose and currency. Keep the existing wallet movement table as the source for the current wallet history API.
 
-A journal for a live operation has a unique foreign key to its existing operation ID. An opening journal instead has a unique link to its wallet. The schema requires exactly one of those two references. Register each new wallet liability account in the wallet creation transaction. A new zero-balance wallet needs no journal. Create operator accounts idempotently when a currency first needs them. The application must have no update/delete path for posted journals.
+A journal for a live operation has a unique foreign key to its existing operation ID. An opening journal instead has a unique link to its wallet. The schema requires exactly one of those two references. Register each new wallet liability account in the wallet creation transaction. A new zero-balance wallet needs no journal. Register funding clearing and merchant payable accounts idempotently when creating wallets. The migration also creates opening clearing accounts for existing currencies. The application must have no update/delete path for posted journals.
 
 Top-up, transfer, and payment append their journal inside the existing MySQL transaction alongside wallet balance changes, compatibility history, and the stored operation response. A journal failure rolls back the entire operation. The existing idempotency reservation ensures a replay returns the stored response without repeating those writes. A decline or wallet status change creates no journal because it moves no money. Preserve the existing transfer lock ordering.
 
 ## Opening balances and cutover
 
 1. Add the account and journal tables with a forward migration. Pause issuer writes while opening balances are recorded and the new writer version is activated.
-2. Establish a liability account for every existing wallet and operator accounts for the currencies in use. In a repeatable data migration, post one balanced opening journal per wallet whose balance is nonzero. Zero wallets need only the account.
+2. Establish a liability account for every existing wallet and operator accounts for the currencies in use. Migration `000006` posts one balanced opening journal per wallet whose balance is nonzero. Zero wallets need only the account.
 3. Check that each wallet's credit-minus-debit balance in the new journal equals its existing `wallets.balance`. Re-running the opening step on the same cutover snapshot must leave journal counts and amounts unchanged. Do not rerun the opening snapshot after writes resume.
 4. Start the new issuer. Leave old wallet history, operation IDs, and idempotency results in place. A retry of an operation that committed before cutover returns its original result. Its balance effect is already represented by the opening journal.
 

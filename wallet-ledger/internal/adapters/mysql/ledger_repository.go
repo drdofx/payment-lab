@@ -37,6 +37,16 @@ func (r *LedgerRepository) Append(ctx context.Context, entries ...domain.LedgerE
 	return nil
 }
 
+func (r *LedgerRepository) PostJournal(ctx context.Context, journal domain.Journal) error {
+	if _, err := r.db.ExecContext(ctx, `INSERT INTO ledger_journals
+        (operation_id, currency, debit_account, credit_account, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		journal.OperationID, journal.Currency.String(), journal.DebitAccount, journal.CreditAccount,
+		journal.Amount.String(), journal.CreatedAt); err != nil {
+		return fmt.Errorf("post ledger journal: %w", err)
+	}
+	return nil
+}
+
 func (r *LedgerRepository) ListByWallet(ctx context.Context, walletID string, cursor application.LedgerCursor, limit int) ([]domain.LedgerEntry, error) {
 	query := "SELECT " + ledgerColumns + " FROM ledger_entries WHERE wallet_id = ?"
 	args := []any{walletID}

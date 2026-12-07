@@ -49,6 +49,13 @@ func (s *TopUp) Execute(ctx context.Context, command AmountCommand) (StoredRespo
 		if err := repos.Ledger().Append(ctx, entry); err != nil {
 			return StoredResponse{}, err
 		}
+		if err := repos.Ledger().PostJournal(ctx, domain.Journal{
+			OperationID: operationID, Currency: wallet.Currency(),
+			DebitAccount: domain.FundingClearing, CreditAccount: domain.WalletAccount(wallet.ID()),
+			Amount: command.Amount, CreatedAt: now,
+		}); err != nil {
+			return StoredResponse{}, err
+		}
 		return walletResponse(200, operationID, wallet), nil
 	})
 }

@@ -6,11 +6,11 @@ A transactional multi-currency e-wallet ledger written in Go. It supports one wa
 
 MySQL/InnoDB is the sole source of truth and coordination:
 
-- **Atomicity:** operation/idempotency result, wallet balance, and ledger entries commit or roll back together.
+- **Atomicity:** operation/idempotency result, wallet balance, wallet history, and the accounting journal commit or roll back together.
 - **Consistency:** domain rules plus unique, check, and foreign-key constraints prevent negative balances and invalid states.
 - **Isolation:** mutations use `READ COMMITTED` and `SELECT ... FOR UPDATE`; transfers lock wallet IDs in sorted order.
 - **Durability:** HTTP success is returned only after commit succeeds.
-- Each wallet must reconcile as `wallet.balance = SUM(ledger_entries.amount)`.
+- Each wallet must reconcile to both its signed wallet history and the credit-minus-debit balance of its liability account. A journal stores one positive amount for both sides.
 
 Every mutation requires `Idempotency-Key`. Clients should generate a high-entropy UUID once per logical operation and reuse it only when retrying that operation. Replaying the same key and normalized request returns its stored response with `Idempotent-Replayed: true`; reusing a key with a different request returns `409`. A replayed response is the historical result of that operation and may not contain the wallet's latest balance, so use `GET /api/v1/wallets/{id}` when current state is required.
 
@@ -33,7 +33,7 @@ Redis is intentionally absent. InnoDB already owns the state and row locks; addi
 │   │   ├── http/               # Fiber handlers, middleware, and response mapping
 │   │   └── mysql/              # SQL repositories, row locks, and transactor
 │   └── platform/               # Configuration, logging, and server lifecycle
-├── migrations/                 # Reversible golang-migrate SQL migrations
+├── migrations/                 # golang-migrate SQL migrations
 ├── tests/
 │   ├── integration/            # Real-MySQL concurrency and rollback tests
 │   └── e2e/                    # Black-box HTTP tests against an isolated stack
@@ -79,7 +79,7 @@ Expected results:
 - `mysql` is `healthy`.
 - `migrate` exited successfully with code `0`.
 - `api` is running and exposed on port `8080`.
-- The migration version is `4`.
+- The migration version is `6`.
 - Readiness returns `{"data":{"status":"ready"}}`.
 
 ### 4. Try the API
@@ -102,6 +102,19 @@ docker compose --profile test down -v
 
 The reset command permanently deletes the local Compose database volumes.
 
+### Upgrade an existing Wallet Ledger database
+
+Pause all issuer writers before running the journal migrations. For the local Compose deployment, run these commands from this directory:
+
+```bash
+docker compose stop api
+docker compose run --rm migrate
+make migrate-version
+docker compose up -d --build api
+```
+
+Proceed to starting the API after the migration command succeeds and the version is `6`. The cutover creates accounts for existing wallets, posts opening balances for funded wallets, and checks them against wallet balances before committing. Keep backups before cutover. The journal migrations are forward-only to preserve posted accounting data. [Double-entry design](../docs/double-entry.md)
+
 ### Troubleshooting
 
 If readiness fails or a service does not start, inspect the service state and logs:
@@ -123,7 +136,6 @@ Integration tests use an isolated `mysql-test` service under the Compose `test` 
 make db-up
 make migrate-up
 make migrate-version
-make migrate-down
 make db-down
 make test
 make test-race

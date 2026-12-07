@@ -195,3 +195,15 @@ curl -fsS "$issuer/wallets/$wallet_id" | jq '.data.balance'
 curl -fsS "$issuer/wallets/$wallet_id/ledger" |
   jq '[.data.entries[] | select(.type == "PAYMENT") | {amount, operation_id}]'
 ```
+
+## Inspect an accounting journal
+
+After a successful payment, copy the `operation_id` from Payment Lab. In the Wallet Ledger MySQL database, run this query in DBeaver with your operation ID:
+
+```sql
+SELECT operation_id, currency, debit_account, credit_account, amount
+FROM ledger_journals
+WHERE operation_id = 'paste-your-operation-id';
+```
+
+Expect one row. For the Rp100,000 payment, the debit account is `wallet:<wallet_id>`, the credit account is `merchant_payable`, currency is `IDR`, and amount is `100000.00`. The amount applies to both sides. If the response-loss demo retries an operation, the same operation ID still has one journal. [Double-entry design](double-entry.md)

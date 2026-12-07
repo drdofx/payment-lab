@@ -93,6 +93,10 @@ func TestConcurrentDuplicateTopUpMutatesOnce(t *testing.T) {
 		}
 	}
 	assertWalletState(t, db, walletID, "10.00", "10.00", 1)
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM ledger_journals").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("concurrent duplicate produced %d journals: %v", count, err)
+	}
 }
 
 func TestOpposingTransfersPreserveCombinedBalance(t *testing.T) {
@@ -198,6 +202,13 @@ func TestUnsuspendIsAuditedIdempotentAndRestoresMutations(t *testing.T) {
 
 func setup(t *testing.T) (*sql.DB, *application.Services) {
 	t.Helper()
+	db := openTestDB(t)
+	resetSchema(t, db, "")
+	return db, newServices(db)
+}
+
+func openTestDB(t *testing.T) *sql.DB {
+	t.Helper()
 	dsn, enabled, err := testDatabaseDSNFromEnv()
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +216,7 @@ func setup(t *testing.T) (*sql.DB, *application.Services) {
 	if !enabled {
 		t.Skip("MYSQL_TEST_DATABASE is not set; integration tests are destructive and require an explicit test database")
 	}
-	db, err := sql.Open("mysql", dsn)
+	db, err := sql.Open("mysql", dsn+"&multiStatements=true")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,11 +226,14 @@ func setup(t *testing.T) (*sql.DB, *application.Services) {
 	if err := db.PingContext(ctx); err != nil {
 		t.Fatal(err)
 	}
-	resetSchema(t, db)
+	return db
+}
+
+func newServices(db *sql.DB) *application.Services {
 	repos := mysqladapter.NewRepositorySet(db)
 	transactor := mysqladapter.NewTransactor(db, 3, 3*time.Second, zap.NewNop())
 	executor := application.NewMutationExecutor(transactor, uuid.NewString, time.Now)
-	return db, application.NewServices(
+	return application.NewServices(
 		application.NewCreateWallet(executor, uuid.NewString, time.Now),
 		application.NewTopUp(executor, uuid.NewString, time.Now),
 		application.NewPay(executor, uuid.NewString, time.Now),
@@ -230,10 +244,12 @@ func setup(t *testing.T) (*sql.DB, *application.Services) {
 	)
 }
 
-func resetSchema(t *testing.T, db *sql.DB) {
+func resetSchema(t *testing.T, db *sql.DB, before string) {
 	t.Helper()
-	for _, table := range []string{"ledger_entries", "operations", "wallets", "schema_migrations"} {
-		_, _ = db.Exec("DROP TABLE IF EXISTS " + table)
+	for _, table := range []string{"ledger_journals", "ledger_accounts", "ledger_entries", "operations", "wallets", "schema_migrations"} {
+		if _, err := db.Exec("DROP TABLE IF EXISTS " + table); err != nil {
+			t.Fatal(err)
+		}
 	}
 	files, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
 	if err != nil {
@@ -241,13 +257,22 @@ func resetSchema(t *testing.T, db *sql.DB) {
 	}
 	sort.Strings(files)
 	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
+		name := filepath.Base(file)
+		if before != "" && name >= before {
+			break
 		}
-		if _, err := db.Exec(string(raw)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
+		applyMigration(t, db, name)
+	}
+}
+
+func applyMigration(t *testing.T, db *sql.DB, name string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(string(raw)); err != nil {
+		t.Fatalf("apply %s: %v", name, err)
 	}
 }
 

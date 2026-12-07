@@ -215,6 +215,9 @@ func (r *fakeLedgerRepository) Append(_ context.Context, entries ...domain.Ledge
 	r.entries = append(r.entries, entries...)
 	return nil
 }
+func (r *fakeLedgerRepository) PostJournal(context.Context, domain.Journal) error {
+	return r.err
+}
 func (r *fakeLedgerRepository) ListByWallet(_ context.Context, _ string, _ LedgerCursor, limit int) ([]domain.LedgerEntry, error) {
 	r.lastLimit = limit
 	return r.entries, r.err
