@@ -159,3 +159,39 @@ Stop the Payment Lab stack and keep its database volume with:
 ```sh
 docker compose -f compose.stack.yaml down
 ```
+
+## Recover a pending payment without a queue job
+
+Start the [full Compose stack](#run-payment-lab-entirely-in-compose) and [create and fund a new test wallet](#create-and-fund-a-test-wallet). Use a fresh wallet with Rp150,000 so its ledger makes the result easy to verify. Keep the `issuer`, `wallet_id`, and `new_id` from the wallet setup.
+
+From `payment-lab/`, insert one new payment directly into the Compose lab database. This simulates a successful payment insert followed by a failed enqueue. The recovery deadline is set to the current time so the test can run immediately.
+
+```sh
+lab="http://127.0.0.1:${PAYMENT_STACK_HTTP_PORT:-8081}/api"
+payment_id=$(new_id)
+
+docker compose -f compose.stack.yaml exec -T postgres \
+  psql -U payment_lab -d payment_lab -v ON_ERROR_STOP=1 \
+  -v payment_id="$payment_id" -v wallet_id="$wallet_id" <<'SQL'
+INSERT INTO payments (id, wallet_id, amount, recover_after)
+VALUES (:'payment_id', :'wallet_id', '100000.00', CURRENT_TIMESTAMP AT TIME ZONE 'UTC');
+SQL
+```
+
+Wait for the scheduler's next minute tick or run one sweep immediately:
+
+```sh
+docker compose -f compose.stack.yaml exec -T scheduler \
+  /app/payment-lab payments:recover
+curl -fsS "$lab/payments/$payment_id" | jq
+```
+
+If the worker is still processing, repeat the GET. If the manual sweep reports `Queued 0`, the scheduler may already have claimed the row. Check the payment status and `docker compose -f compose.stack.yaml logs scheduler worker`.
+
+Expect `succeeded` with an `operation_id`. Check that the issuer balance is Rp50,000 and its ledger has exactly one `PAYMENT` entry for `-100000.00` with the same operation ID.
+
+```sh
+curl -fsS "$issuer/wallets/$wallet_id" | jq '.data.balance'
+curl -fsS "$issuer/wallets/$wallet_id/ledger" |
+  jq '[.data.entries[] | select(.type == "PAYMENT") | {amount, operation_id}]'
+```
