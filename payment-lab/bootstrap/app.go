@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"context"
+
 	"github.com/drdofx/payment-lab/payment-lab/commands"
 	"github.com/drdofx/payment-lab/payment-lab/database/migrations"
 	"github.com/drdofx/payment-lab/payment-lab/jobs"
@@ -10,6 +12,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
+	"go.laravel.com/schedule"
 )
 
 func Options() laravel.Options {
@@ -21,6 +24,9 @@ func Options() laravel.Options {
 		Jobs:       jobs.All,
 		Commands:   commands.All,
 		Services:   laravel.BuildServices(services.New),
+		Schedule: func(_ context.Context, s *schedule.Schedule) {
+			s.Command("payments:recover").EveryMinute()
+		},
 	}
 }
 

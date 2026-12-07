@@ -59,7 +59,7 @@ sequenceDiagram
     A-->>M: succeeded with issuer operation ID
 ```
 
-A definitive business rejection, such as insufficient balance, ends in `declined`. A timeout leaves the outcome unknown and the payment `pending`. Payment persistence and queue dispatch are separate writes. If dispatch fails or retries run out, resubmit the same ID, wallet, and amount to queue the pending payment again.
+A definitive business rejection, such as insufficient balance, ends in `declined`. A timeout leaves the outcome unknown and the payment `pending`. Payment persistence and queue dispatch are separate writes. If dispatch fails or retries run out, the scheduler can requeue a stale pending payment with the original ID. Resubmitting the same ID, wallet, and amount also queues it again.
 
 ## CSV reconciliation flow
 

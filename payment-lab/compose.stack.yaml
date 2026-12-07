@@ -55,6 +55,15 @@ services:
     init: true
     restart: unless-stopped
 
+  scheduler:
+    <<: *payment-app
+    command: ["schedule:work"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    restart: unless-stopped
+
 volumes:
   postgres_data:
 

@@ -28,7 +28,7 @@ go run . serve --port 8081
 
 If you already copied an older template, add `APP_ENV=local` to your existing `.env` before running migrations. Laravel prompts for confirmation when the environment defaults to production.
 
-Open a second terminal in `payment-lab/` and run `go run . queue:work`. The API and worker read the same `DATABASE_URL` and `ISSUER_URL`.
+Open a second terminal in `payment-lab/` and run `go run . queue:work`. For automatic recovery, run `go run . schedule:work` in a separate terminal. These processes read the same `DATABASE_URL` and `ISSUER_URL`. Run `go run . payments:recover` for one manual sweep of eligible pending payments.
 
 ## Create and fund a test wallet
 
@@ -141,7 +141,7 @@ docker compose -f compose.stack.yaml ps -a
 curl -fsS http://127.0.0.1:8081/up
 ```
 
-The stack uses one Payment Lab image. Compose waits for PostgreSQL, runs `migrate --force` once, then starts the API and worker after migrations succeed. Expect the migration container to exit with status 0. The worker reaches Wallet Ledger as `http://api:8080` on the existing Wallet Ledger Compose network.
+The stack uses one Payment Lab image. Compose waits for PostgreSQL, runs `migrate --force` once, then starts the API, worker, and scheduler after migrations succeed. Expect the migration container to exit with status 0. The worker reaches Wallet Ledger as `http://api:8080` on the existing Wallet Ledger Compose network.
 
 This stack has its own PostgreSQL volume and keeps PostgreSQL on the Compose network. A first run starts with an empty payment database. If the host Go API is already using port 8081, set `PAYMENT_STACK_HTTP_PORT=8082` before bringing the stack up and use that port for the checks.
 

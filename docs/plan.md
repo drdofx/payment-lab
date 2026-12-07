@@ -9,7 +9,7 @@
 - [x] Align Payment Lab's schema, model reads, and form validation with Laravel Go before starting reconciliation. Verified on fresh PostgreSQL and with a job queued by the previous version.
 - [x] Reconcile a partner CSV snapshot against successful payments by issuer operation ID. Report matches, missing records on either side, and amount or currency mismatches. Verify repeatable output.
 - [x] Run the Payment Lab API, worker, and migrations in Compose. Verified startup on a fresh database and a payment-to-reconciliation run.
-- [ ] Schedule a recovery pass for stranded payments.
+- [x] Schedule a bounded recovery sweep for stale pending payments. Verify orphaned payments can be requeued and replay the original issuer operation.
 - [ ] In wallet-ledger, design balanced journals for top-up, transfer, payment and payout, including treatment of existing balances.
 
 ## Payment Lab framework conventions
@@ -20,3 +20,9 @@ Use these conventions when extending the Laravel Go payment service:
 - Use the [Laravel Go payment model](https://laravel.com/go/docs/models) under `payment-lab/models/` for reads. Keep the builder upsert targeted at the payment ID and the status update guarded by the `pending` condition.
 - Use [typed Laravel form validation](https://laravel.com/go/docs/validation) to report field errors at the HTTP boundary. Keep UUID and exact-decimal rules shared with the engine. Keep the response field names and status codes.
 - Verify fresh installs and upgrades with existing payment rows and pending jobs. Run the feature tests and lost-response demo on PostgreSQL. A retried request must still produce one issuer debit, and a reused ID with a different amount must still return HTTP `409`.
+
+## Recovery sweep
+
+Add a PostgreSQL migration for the earliest recovery time, a `payments:recover` command, and a Laravel schedule that runs it every minute. The sweep claims a bounded batch of stale pending payments and dispatches the existing payment job with the original ID. Each claim moves the deadline forward atomically so overlapping sweeps cannot repeatedly enqueue that payment. If the command stops between claim and dispatch, the payment becomes eligible again when the deadline passes.
+
+Verify that a pending payment with no job can be recovered, that a second sweep does not immediately enqueue it again, and that fresh and terminal payments are skipped.
