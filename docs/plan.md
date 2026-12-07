@@ -12,7 +12,9 @@
 - [x] Schedule a bounded recovery sweep for stale pending payments. Verify orphaned payments can be requeued and replay the original issuer operation.
 - [x] Draft the [double-entry design](double-entry.md) for top-up, transfer, payment, and existing wallet balances.
 - [x] Implement balanced journals and the opening balance cutover in Wallet Ledger. Verify atomic posting, one journal per idempotent operation, and repeatable opening balances.
-- [ ] Design payout and settlement against merchant payable.
+- [x] Draft the [settlement v1 plan](settlement.md) for one merchant, a batch, and an idempotent mock payout.
+- [ ] Complete the manual double-entry and recovery checks before implementing settlement.
+- [ ] Implement and verify settlement v1.
 
 ## Payment Lab framework conventions
 
