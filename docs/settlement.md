@@ -1,6 +1,6 @@
 # Settlement v1 plan
 
-Start implementation after the manual checks for double-entry journals and pending-payment recovery pass. Use one simulated merchant, one currency per batch, and one payout per batch. Run settlement on demand through an operator command in Wallet Ledger. The mock bank owns a separate store so its commits can outlive an interrupted response.
+Double-entry passed the manual checks. The manual recovery check is deferred. Use one simulated merchant, one currency per batch, and one payout per batch. Run settlement on demand with `go run ./cmd/settlement` in Wallet Ledger. The mock bank stores payout receipts in its own durable local directory so a committed result survives an interrupted response or a process restart. The batch keeps its original bank URL. Preserve the receipt directory for the lifetime of the lab database, including across restarts and database restores. A delayed attempt can still arrive after the batch is settled.
 
 ## Batch and payout
 
@@ -10,14 +10,14 @@ Start implementation after the manual checks for double-entry journals and pendi
 4. On confirmed success, verify the receipt matches the intended payout. In one MySQL transaction, insert one settlement journal and store the receipt and settled status. Debit `merchant_payable` and credit `funding_clearing` to represent the simulated outgoing funds. Leave customer balances and the original payment journals intact.
 5. On a definitive bank rejection, record the rejection and keep the amount payable. Keep the failed batch and its membership visible for operator review. Automated reassignment of rejected payments is deferred.
 
-The settlement journal needs its own unique batch reference. Extend the journal origin check in a new migration to allow exactly one origin among a wallet operation, an opening wallet, and a settlement batch. The existing payment reconciliation report continues to compare payment records. A matching partner CSV does not advance settlement status.
+The settlement journal needs its own unique batch reference. Extend the journal origin check in a new migration to allow exactly one origin among a wallet operation, an opening wallet, and a settlement batch. The existing payment reconciliation report continues to compare payment records. Settlement status changes only on a verified bank receipt. [Manual testing](manual-testing.md#settle-two-payments-through-the-mock-bank)
 
 ## Implementation sequence
 
-- [ ] Add MySQL storage for settlement batches and items and a unique settlement journal reference. Use existing transaction boundaries and exact-money types.
-- [ ] Add a durable mock bank and a stable payout request and receipt contract. Test replay of a committed payout and rejection of the same key with changed input.
-- [ ] Add operator commands to create a batch, attempt or retry its payout, and inspect its state. Guard finalization so concurrent attempts can record only one settlement journal.
-- [ ] Add integration coverage and a manual walkthrough from payment to batch, payout, and journal verification.
+- [x] Add MySQL storage for settlement batches and items and a unique settlement journal reference. Use existing transaction boundaries and exact-money types.
+- [x] Add a durable mock bank and a stable payout request and receipt contract. Test replay of a committed payout and rejection of the same key with changed input.
+- [x] Add operator commands to create a batch, attempt or retry its payout, and inspect its state. Guard finalization so concurrent attempts can record only one settlement journal.
+- [x] Add integration coverage and a manual walkthrough from payment to batch, payout, and journal verification.
 
 ## Acceptance checks
 

@@ -207,3 +207,47 @@ WHERE operation_id = 'paste-your-operation-id';
 ```
 
 Expect one row. For the Rp100,000 payment, the debit account is `wallet:<wallet_id>`, the credit account is `merchant_payable`, currency is `IDR`, and amount is `100000.00`. The amount applies to both sides. If the response-loss demo retries an operation, the same operation ID still has one journal. [Double-entry design](double-entry.md)
+
+## Settle two payments through the mock bank
+
+Upgrade Wallet Ledger to migration `7` and start its API. Use the payment flow above to top up a new IDR wallet with Rp300,000 and make two payments of Rp100,000 and Rp150,000. Copy the issuer operation IDs from the successful payment responses into `first_operation_id` and `second_operation_id`.
+
+From `wallet-ledger/`, start the mock bank in its own terminal:
+
+```sh
+go run ./cmd/mock-bank -drop-first-response
+```
+
+In a second terminal in `wallet-ledger/`, load the dev database configuration from `.env` and override the hostname for a host process:
+
+```sh
+set -a
+. ./.env
+set +a
+export MYSQL_HOST=127.0.0.1
+
+batch_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
+go run ./cmd/settlement create "$batch_id" http://127.0.0.1:8083 \
+  "$first_operation_id" "$second_operation_id"
+go run ./cmd/settlement attempt "$batch_id"
+go run ./cmd/settlement show "$batch_id"
+```
+
+The batch starts `pending` for `250000.00`. The first attempt exits with an unknown payout outcome. The bank has recorded one receipt under `mock-bank-data/<batch-id>.json`, while Wallet Ledger still shows `pending`.
+
+Retry with the same bank address and data directory. You can restart the mock bank in between to check that it retains the payout result. Keep the receipt directory for the lifetime of the lab database, including across restores.
+
+```sh
+go run ./cmd/settlement attempt "$batch_id"
+go run ./cmd/settlement show "$batch_id"
+```
+
+Expect `settled` with the original bank reference. Query Wallet Ledger MySQL in DBeaver with the batch ID:
+
+```sql
+SELECT settlement_batch_id, currency, debit_account, credit_account, amount
+FROM ledger_journals
+WHERE settlement_batch_id = 'paste-your-batch-id';
+```
+
+Expect one row debiting `merchant_payable` and crediting `funding_clearing` for `250000.00` IDR. The customer wallet still has Rp50,000 after the two original payments. A definitive rejection can be simulated with `-reject` on a new batch. Such a batch stays visible as `rejected` and retains its reserved payments for operator review.

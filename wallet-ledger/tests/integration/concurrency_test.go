@@ -246,7 +246,7 @@ func newServices(db *sql.DB) *application.Services {
 
 func resetSchema(t *testing.T, db *sql.DB, before string) {
 	t.Helper()
-	for _, table := range []string{"ledger_journals", "ledger_accounts", "ledger_entries", "operations", "wallets", "schema_migrations"} {
+	for _, table := range []string{"settlement_items", "ledger_journals", "settlement_batches", "ledger_accounts", "ledger_entries", "operations", "wallets", "schema_migrations"} {
 		if _, err := db.Exec("DROP TABLE IF EXISTS " + table); err != nil {
 			t.Fatal(err)
 		}

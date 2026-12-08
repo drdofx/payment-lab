@@ -13,8 +13,9 @@
 - [x] Draft the [double-entry design](double-entry.md) for top-up, transfer, payment, and existing wallet balances.
 - [x] Implement balanced journals and the opening balance cutover in Wallet Ledger. Verify atomic posting, one journal per idempotent operation, and repeatable opening balances.
 - [x] Draft the [settlement v1 plan](settlement.md) for one merchant, a batch, and an idempotent mock payout.
-- [ ] Complete the manual double-entry and recovery checks before implementing settlement.
-- [ ] Implement and verify settlement v1.
+- [x] Complete the manual double-entry check.
+- [ ] Complete the deferred manual pending-payment recovery check.
+- [x] Implement and verify settlement v1 against a persistent mock bank.
 
 ## Payment Lab framework conventions
 

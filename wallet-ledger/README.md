@@ -79,7 +79,7 @@ Expected results:
 - `mysql` is `healthy`.
 - `migrate` exited successfully with code `0`.
 - `api` is running and exposed on port `8080`.
-- The migration version is `6`.
+- The migration version is `7`.
 - Readiness returns `{"data":{"status":"ready"}}`.
 
 ### 4. Try the API
@@ -113,7 +113,11 @@ make migrate-version
 docker compose up -d --build api
 ```
 
-Proceed to starting the API after the migration command succeeds and the version is `6`. The cutover creates accounts for existing wallets, posts opening balances for funded wallets, and checks them against wallet balances before committing. Keep backups before cutover. The journal migrations are forward-only to preserve posted accounting data. [Double-entry design](../docs/double-entry.md)
+Proceed to starting the API after the migration command succeeds and the version is `7`. The cutover creates accounts for existing wallets, posts opening balances for funded wallets, and checks them against wallet balances before committing. Keep backups before cutover. The journal migrations are forward-only to preserve posted accounting data. [Double-entry design](../docs/double-entry.md)
+
+### Run a settlement payout
+
+Settlement batches reference successful issuer payment journals. Run the operator commands and mock bank locally against Wallet Ledger's MySQL database. See the [settlement walkthrough](../docs/manual-testing.md#settle-two-payments-through-the-mock-bank) for creating a batch and retrying a dropped bank response.
 
 ### Troubleshooting
 

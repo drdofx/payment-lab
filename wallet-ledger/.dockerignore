@@ -7,3 +7,5 @@ compose*.yaml
 docs
 bin
 dist
+
+mock-bank-data
