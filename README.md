@@ -1,11 +1,11 @@
 # Payment Lab
 
-Payment Lab is a sandbox for wallet payments, double-entry accounting, payment reconciliation, and simulated merchant payouts. A Laravel Go service handles payment submission, retries, and CSV reconciliation in PostgreSQL. The Wallet Ledger issuer records wallet activity and settlement journals in MySQL. A mock bank supports synchronous receipts and signed payout webhooks.
+Payment Lab is a sandbox for wallet payments, double-entry accounting, payment reconciliation, and simulated merchant payouts. A single-issuer payment gateway built with Laravel Go accepts merchant payment requests, tracks their status, and retries issuer calls. The e-wallet issuer owns customer balances and posts debits and double-entry journals. A mock bank supports synchronous receipts and signed payout webhooks.
 
 | Directory | Role |
 | --- | --- |
-| [wallet-ledger](wallet-ledger/README.md) | Wallet issuer API and settlement CLI. Owns wallet balances, double-entry journals, and payout batches in MySQL. |
-| [payment-lab](payment-lab/README.md) | Laravel Go orchestration API and worker. Stores payment status and queue jobs in PostgreSQL. |
+| [wallet-ledger](wallet-ledger/README.md) | E-wallet issuer API and settlement CLI. Owns wallet balances, double-entry journals, and payout batches in MySQL. |
+| [payment-lab](payment-lab/README.md) | Merchant-facing payment gateway API and worker. Stores payment status and queue jobs in PostgreSQL and runs CSV reconciliation. |
 
 The two Go modules communicate over HTTP and use separate databases. The mock bank runs from the Wallet Ledger module and keeps its receipts in a local directory.
 

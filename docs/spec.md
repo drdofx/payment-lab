@@ -1,6 +1,6 @@
 # Payment engine
 
-Simulate a merchant debit against the wallet-ledger issuer. A payment ID is a UUID generated once by the merchant and reused for retries. The engine persists that ID, wallet ID and canonical decimal amount before contacting the issuer. The payment ID is also the issuer idempotency key.
+The Payment Lab gateway accepts merchant payment requests and tracks their outcome. Wallet Ledger, the e-wallet issuer, checks the customer balance and posts the debit and accounting journal. A payment ID is a UUID generated once by the merchant and reused for retries. The engine persists that ID, wallet ID and canonical decimal amount before contacting the issuer. The payment ID is also the issuer idempotency key.
 
 - A repeated ID with the same input returns or resumes the existing payment. Different input for that ID is rejected.
 - An issuer success with an operation ID records a terminal success. A recognized business rejection records a terminal decline.

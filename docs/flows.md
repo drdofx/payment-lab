@@ -1,13 +1,13 @@
 # Payment lab flows
 
-The **issuer** is the institution or service that provides the customer's payment instrument and decides whether to authorize a payment against it. A card issuer typically provides the card. In this lab, **wallet-ledger plays the issuer** because it provides the wallet, holds its balance, and executes the debit. The merchant submits the payment. Payment Lab tracks the request and its outcome.
+The merchant submits a payment to **Payment Lab**, the payment gateway. The gateway tracks the request and asks **Wallet Ledger**, the e-wallet issuer, to debit the customer. The issuer owns the wallet balance, checks whether the debit can proceed, and commits the debit and journal together. The gateway records the outcome for the merchant.
 
 ## Components and data movement
 
 ```mermaid
 flowchart TB
     Merchant["Merchant client"]
-    API["Laravel Go API"]
+    API["Payment gateway API"]
     LabDB[("Payment Lab PostgreSQL<br/>Payments and queue jobs")]
     Worker["Laravel Go queue worker"]
     Issuer["Wallet Ledger API"]

@@ -1,6 +1,6 @@
 # Payment Lab
 
-A Laravel Go application that simulates a wallet payment and recovers when the issuer commits a debit but the response is lost. Laravel registers the HTTP routes, runs database migrations, and processes jobs. The Go payment engine stores payment state in PostgreSQL. The issuer is [Wallet Ledger](../wallet-ledger/README.md), included in this repository.
+A single-issuer payment gateway simulator built with Laravel Go. Merchants submit payments and query their status. The gateway asks the issuer to debit the wallet and retries with the same payment ID if the outcome is unknown. It also reconciles successful payments against a partner CSV. Laravel registers the HTTP routes, runs database migrations, and processes jobs. The Go payment engine stores payment state in PostgreSQL. The issuer is [Wallet Ledger](../wallet-ledger/README.md), included in this repository.
 
 ## Run the demo
 

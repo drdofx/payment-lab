@@ -1,6 +1,6 @@
 # Wallet Ledger Backend
 
-A transactional multi-currency e-wallet ledger written in Go. It supports one wallet per owner/currency, exact decimal top-ups and payments, atomic same-currency transfers, suspension and reactivation, current balance queries, and append-only audit history.
+An e-wallet issuer backend written in Go. It owns customer wallet balances, checks whether a debit can proceed, and posts double-entry journals for wallet activity. It supports one wallet per owner/currency, exact decimal top-ups and payments, atomic same-currency transfers, suspension and reactivation, current balance queries, and append-only audit history.
 
 ## Correctness model
 
