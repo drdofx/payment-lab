@@ -1,6 +1,6 @@
-# Settlement v1 plan
+# Merchant settlement spec
 
-Double-entry passed the manual checks. The manual recovery check is deferred. Use one simulated merchant, one currency per batch, and one payout per batch. Run settlement on demand with `go run ./cmd/settlement` in Wallet Ledger. The mock bank stores payout receipts in its own durable local directory so a committed result survives an interrupted response or a process restart. The batch keeps its original bank URL. Preserve the receipt directory for the lifetime of the lab database, including across restarts and database restores. A delayed attempt can still arrive after the batch is settled.
+Use one simulated merchant, one currency per batch, and one payout per batch. Run settlement on demand with `go run ./cmd/settlement` in Wallet Ledger. The mock bank stores payout receipts in its own durable local directory so a committed result survives an interrupted response or a process restart. The batch keeps its original bank URL. Preserve the receipt directory for the lifetime of the lab database, including across restarts and database restores. A delayed attempt can still arrive after the batch is settled.
 
 ## Batch and payout
 
@@ -29,9 +29,9 @@ The settlement journal needs its own unique batch reference. Extend the journal 
 
 ## Asynchronous payout webhook
 
-Add an opt-in mode to the mock bank so the synchronous walkthrough still works. Operators keep using the same settlement commands. The lab configures one callback URL and a shared secret on the bank and Wallet Ledger API. Use synthetic payouts only.
+Async delivery is an opt-in mode of the mock bank. Operators keep using the same settlement commands. The lab configures one callback URL and a shared secret on the bank and Wallet Ledger API. Use synthetic payouts only.
 
-- [x] Extend the bank client and settlement service to recognize HTTP `202 Accepted` as acceptance without a terminal receipt. Persist the mock bank's result and pending delivery before returning 202. The batch stays pending and payable stays unchanged. Retrying the same request reuses the original bank reference and result.
+- [x] Extend the bank client and settlement service to recognize HTTP `202 Accepted` as acceptance without a terminal receipt. Persist the mock bank's result and callback intent atomically in one receipt file before returning 202. The batch stays pending and payable stays unchanged. Retrying the same request reuses the original bank reference and result.
 - [x] Add `POST /webhooks/payouts` to the Wallet Ledger API. Sign the raw JSON receipt with HMAC-SHA256 and check the signature in constant time before processing. Reuse the settlement service's receipt validation and repository transaction. Check batch ID, merchant, amount, currency and outcome. A matching replay returns 2xx after commit. Invalid signatures, unknown batches and conflicting receipts leave the ledger unchanged.
 - [x] Deliver callbacks from the persisted records with backoff until acknowledged. Resume unacknowledged deliveries when the mock bank restarts. Reuse the same receipt on redelivery. Mark a delivery acknowledged only after a 2xx response.
 - [x] Add an integration test and manual walkthrough. Verify that 202 leaves the batch pending, a signed success posts one journal, and a signed rejection leaves the amount payable. Drop the first callback response after the journal commits, then verify redelivery returns 2xx and produces no second payout or journal. Cover invalid signatures, conflicting receipts and a bank restart with an unacknowledged callback.

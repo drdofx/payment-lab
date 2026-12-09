@@ -256,3 +256,6 @@ make e2e-down
 - Currency conversion, exchange rates, reversals, refunds, and holds are out of scope.
 - Reads target the MySQL primary to provide read-after-write consistency.
 - Operation records do not expire in this implementation.
+
+
+For asynchronous payouts, run the mock bank with `-callback-url` and set the same `PAYOUT_WEBHOOK_SECRET` on both services. The CLI leaves the batch pending on HTTP 202. Wallet Ledger finalizes it when the signed bank receipt arrives. See the [webhook walkthrough](../docs/manual-testing.md#settle-a-batch-asynchronously-with-a-webhook).

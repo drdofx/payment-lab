@@ -14,3 +14,12 @@ Queue dispatch follows payment persistence as a separate write. A failed enqueue
 The Laravel scheduler runs `payments:recover` every minute. Payments become eligible after one minute. A sweep claims up to 100 due pending payments and moves each claimed deadline five minutes forward before dispatch. This also lets a later sweep retry after a failed dispatch or a stopped scheduler. The normal job may still be queued during a backlog. Both attempts use the original issuer key, and only a pending payment can move to a terminal state.
 
 The reconciliation command compares a complete partner CSV snapshot against all successful payments by issuer operation ID. It compares exact decimal amounts and uses the supplied currency for the lab side because payment records have no currency field. The command reports matches, mismatches, and missing records on either side. It writes JSON to stdout in operation ID order and rejects duplicate operation IDs or invalid input. An unchanged snapshot and unchanged successful payments produce the same report.
+
+
+## Wallet ledger and settlement
+
+Wallet Ledger commits successful wallet debits and their double-entry journals in MySQL. A payment debits the customer's wallet liability and credits merchant payable. Use the issuer operation ID to find the payment journal when creating a settlement batch. See the [double-entry design](double-entry.md).
+
+Settlement is operator-triggered in Wallet Ledger. Each batch reserves eligible issuer payment journals for one currency. The mock bank uses the batch ID as the payout idempotency key. A verified successful receipt posts one settlement journal and records the bank reference. In async mode the payout request returns HTTP `202` and a signed callback carries the terminal result. See the [settlement spec](settlement.md) for receipt validation, replay behavior, and rejection handling.
+
+The CSV reconciliation command compares payment records. Its scope ends at the issuer payment operation and does not include mock bank receipts or settlement journals.

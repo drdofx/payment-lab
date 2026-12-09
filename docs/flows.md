@@ -25,10 +25,10 @@ flowchart TB
 | Payment ID | Payment Lab | The merchant's `Idempotency-Key`. Also sent to wallet-ledger as the issuer idempotency key. |
 | Wallet ID and amount | Payment Lab | The input reused on each attempt. Amount is stored as an exact decimal string. The issuer wallet determines currency. |
 | Queue job | Payment Lab | Carries the payment ID. The worker reloads the input from the payment record. |
-| Wallet balance, ledger entry, and operation result | wallet-ledger | The issuer commits these together. The saved result lets it replay a debit safely. |
+| Wallet balance, double-entry journal, and operation result | wallet-ledger | The issuer commits these together. The saved result lets it replay a debit safely. |
 | Issuer operation ID | wallet-ledger, then Payment Lab on success | Identifies the debit at the issuer and links it back to the payment. |
 
-In the demo, the customer's wallet balance changes from Rp150,000 to Rp50,000, with one Rp100,000 debit in the issuer ledger. The lab has no merchant payout or settlement step.
+In the demo, the customer's wallet balance changes from Rp150,000 to Rp50,000, with one Rp100,000 debit in the issuer ledger. This demo ends at the wallet debit. The settlement flow below starts from successful issuer payment journals.
 
 ## Response lost after commit
 
@@ -76,3 +76,28 @@ flowchart LR
 ```
 
 The Laravel command compares the complete partner snapshot against all successful payments in the lab database. Pass one local currency per run. The report shows the values from each side where present. [Manual testing guide](manual-testing.md#reconcile-a-partner-snapshot)
+
+## Merchant settlement flow
+
+The operator passes eligible issuer operation IDs to the Wallet Ledger CLI. MySQL stores the batch total and reserves each payment journal for one batch. The batch ID is the idempotency key for the mock bank payout.
+
+```mermaid
+sequenceDiagram
+    participant CLI as Settlement CLI
+    participant DB as Wallet Ledger MySQL
+    participant B as Mock bank
+    participant API as Wallet Ledger API
+    CLI->>DB: Create batch from issuer payment journals
+    CLI->>B: Request payout with batch ID
+    Note over B: Persist receipt and callback intent
+    B-->>CLI: 202 Accepted
+    Note over CLI,DB: Batch remains pending
+    B->>API: POST /webhooks/payouts with signed receipt
+    API->>DB: Verify batch and finalize in one transaction
+    DB-->>API: Commit status and journal on success
+    API-->>B: 204 No Content
+```
+
+In synchronous mode the bank returns the receipt in the payout response and the CLI finalizes it. In webhook mode the bank resends the same receipt if it misses the acknowledgement. Wallet Ledger acknowledges a matching replay without posting another journal.
+
+A successful settlement debits `merchant_payable` and credits `funding_clearing`. Customer balances stay the same after payout because the original payments already debited them. A rejected payout leaves the amount payable. [Settlement spec](settlement.md) · [Manual webhook test](manual-testing.md#settle-a-batch-asynchronously-with-a-webhook)

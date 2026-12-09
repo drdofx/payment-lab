@@ -14,9 +14,14 @@
 - [x] Implement balanced journals and the opening balance cutover in Wallet Ledger. Verify atomic posting, one journal per idempotent operation, and repeatable opening balances.
 - [x] Draft the [settlement v1 plan](settlement.md) for one merchant, a batch, and an idempotent mock payout.
 - [x] Complete the manual double-entry check.
-- [ ] Complete the deferred manual pending-payment recovery check.
 - [x] Implement and verify settlement v1 against a persistent mock bank.
 - [x] Simulate [asynchronous settlement with a signed webhook](settlement.md#asynchronous-payout-webhook) and verify redelivery after a lost acknowledgement.
+
+## Pending manual verification
+
+- [ ] [Recover a pending payment without a queue job](manual-testing.md#recover-a-pending-payment-without-a-queue-job).
+- [ ] [Settle two payments through the mock bank](manual-testing.md#settle-two-payments-through-the-mock-bank).
+- [ ] [Settle a batch asynchronously with a webhook](manual-testing.md#settle-a-batch-asynchronously-with-a-webhook).
 
 ## Payment Lab framework conventions
 
