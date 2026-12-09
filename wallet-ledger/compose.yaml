@@ -94,6 +94,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       HTTP_ADDRESS: :8080
+      PAYOUT_WEBHOOK_SECRET: ${PAYOUT_WEBHOOK_SECRET:-}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-wallet}
       MYSQL_USER: ${MYSQL_USER:-wallet}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wallet_dev_only}

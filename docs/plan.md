@@ -16,6 +16,7 @@
 - [x] Complete the manual double-entry check.
 - [ ] Complete the deferred manual pending-payment recovery check.
 - [x] Implement and verify settlement v1 against a persistent mock bank.
+- [x] Simulate [asynchronous settlement with a signed webhook](settlement.md#asynchronous-payout-webhook) and verify redelivery after a lost acknowledgement.
 
 ## Payment Lab framework conventions
 

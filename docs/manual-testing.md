@@ -251,3 +251,23 @@ WHERE settlement_batch_id = 'paste-your-batch-id';
 ```
 
 Expect one row debiting `merchant_payable` and crediting `funding_clearing` for `250000.00` IDR. The customer wallet still has Rp50,000 after the two original payments. A definitive rejection can be simulated with `-reject` on a new batch. Such a batch stays visible as `rejected` and retains its reserved payments for operator review.
+
+## Settle a batch asynchronously with a webhook
+
+Use two fresh successful payments and a new batch ID as above. Start with the Wallet Ledger API running without a webhook secret so you can observe the pending state before enabling delivery. From `wallet-ledger/`, start the mock bank:
+
+```sh
+export PAYOUT_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+go run ./cmd/mock-bank -callback-url http://127.0.0.1:8080/webhooks/payouts
+```
+
+Use your published Wallet Ledger port if it differs from 8080. In the settlement terminal, run `create`, `attempt`, and `show` as above. Expect `attempt` to succeed with status `pending` because the bank returned HTTP 202. The callback gets 404 while the route is disabled. The journal query above should return no rows for this batch.
+
+Stop the mock bank with Ctrl+C. In its terminal, enable the Wallet Ledger webhook using the same exported secret, then restart the bank with the original data directory:
+
+```sh
+docker compose up -d --build api
+go run ./cmd/mock-bank -callback-url http://127.0.0.1:8080/webhooks/payouts
+```
+
+The bank resumes delivery from disk without another `attempt`. Check that `show` returns `settled` with the reference from `mock-bank-data/<batch-id>.json`, the `.acked` file exists for that batch, and the journal query returns exactly one row. The integration test also drops the callback response after the journal commits and verifies that redelivery is acknowledged without another journal. Keep the mock bank directory for the life of the ledger database.

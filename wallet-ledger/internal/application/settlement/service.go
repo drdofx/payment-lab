@@ -17,6 +17,11 @@ const (
 	Rejected = "rejected"
 )
 
+var (
+	ErrAccepted           = errors.New("bank accepted payout for asynchronous processing")
+	ErrConflictingReceipt = errors.New("bank receipt conflicts with settlement batch")
+)
+
 type Batch struct {
 	ID            string `json:"id"`
 	BankURL       string `json:"bank_url"`
@@ -59,6 +64,9 @@ func Payout(ctx context.Context, store PayoutStore, id string, send func(context
 		return batch, err
 	}
 	receipt, err := send(ctx, batch)
+	if errors.Is(err, ErrAccepted) {
+		return batch, nil
+	}
 	if err != nil {
 		return batch, fmt.Errorf("payout outcome unknown: %w", err)
 	}

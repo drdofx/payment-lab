@@ -26,3 +26,16 @@ The settlement journal needs its own unique batch reference. Extend the journal 
 - Fail after receiving a successful bank receipt and before finalization commits. Retry the batch and confirm it can settle without sending a second transfer.
 - Reject overlapping batches, incompatible currencies, and a conflicting replay of a batch ID. A definitive bank rejection leaves payable unchanged and posts no settlement journal.
 - Verify the existing payment API, pending-payment recovery, and CSV reconciliation still work.
+
+## Asynchronous payout webhook
+
+Add an opt-in mode to the mock bank so the synchronous walkthrough still works. Operators keep using the same settlement commands. The lab configures one callback URL and a shared secret on the bank and Wallet Ledger API. Use synthetic payouts only.
+
+- [x] Extend the bank client and settlement service to recognize HTTP `202 Accepted` as acceptance without a terminal receipt. Persist the mock bank's result and pending delivery before returning 202. The batch stays pending and payable stays unchanged. Retrying the same request reuses the original bank reference and result.
+- [x] Add `POST /webhooks/payouts` to the Wallet Ledger API. Sign the raw JSON receipt with HMAC-SHA256 and check the signature in constant time before processing. Reuse the settlement service's receipt validation and repository transaction. Check batch ID, merchant, amount, currency and outcome. A matching replay returns 2xx after commit. Invalid signatures, unknown batches and conflicting receipts leave the ledger unchanged.
+- [x] Deliver callbacks from the persisted records with backoff until acknowledged. Resume unacknowledged deliveries when the mock bank restarts. Reuse the same receipt on redelivery. Mark a delivery acknowledged only after a 2xx response.
+- [x] Add an integration test and manual walkthrough. Verify that 202 leaves the batch pending, a signed success posts one journal, and a signed rejection leaves the amount payable. Drop the first callback response after the journal commits, then verify redelivery returns 2xx and produces no second payout or journal. Cover invalid signatures, conflicting receipts and a bank restart with an unacknowledged callback.
+
+Start the mock bank with `-callback-url` to enable async mode. Set `PAYOUT_WEBHOOK_SECRET` on both the bank and Wallet Ledger API. See the [manual walkthrough](manual-testing.md#settle-a-batch-asynchronously-with-a-webhook).
+
+Batch creation and the initial payout attempt stay operator-triggered. Automated batch scheduling is outside this milestone.

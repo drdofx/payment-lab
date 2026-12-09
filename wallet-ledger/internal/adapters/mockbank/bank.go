@@ -18,6 +18,11 @@ import (
 	"github.com/google/uuid"
 )
 
+type payoutRecord struct {
+	settlement.Receipt
+	Async bool `json:"async,omitempty"`
+}
+
 type input struct {
 	Merchant string `json:"merchant"`
 	Amount   string `json:"amount"`
@@ -41,6 +46,9 @@ func Send(ctx context.Context, batch settlement.Batch) (settlement.Receipt, erro
 		return settlement.Receipt{}, err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusAccepted {
+		return settlement.Receipt{}, settlement.ErrAccepted
+	}
 	if res.StatusCode != http.StatusOK {
 		return settlement.Receipt{}, fmt.Errorf("mock bank returned HTTP %d", res.StatusCode)
 	}
@@ -58,6 +66,14 @@ func Send(ctx context.Context, batch settlement.Batch) (settlement.Receipt, erro
 }
 
 func NewHandler(directory string, reject, dropResponse bool) (http.Handler, error) {
+	return newHandler(directory, reject, dropResponse, false)
+}
+
+func NewAsyncHandler(directory string, reject, dropResponse bool) (http.Handler, error) {
+	return newHandler(directory, reject, dropResponse, true)
+}
+
+func newHandler(directory string, reject, dropResponse, async bool) (http.Handler, error) {
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		return nil, err
 	}
@@ -83,11 +99,12 @@ func NewHandler(directory string, reject, dropResponse bool) (http.Handler, erro
 			status = settlement.Rejected
 		}
 		desired := settlement.Receipt{BatchID: id, Reference: uuid.NewString(), Status: status, Amount: req.Amount, Currency: req.Currency, Merchant: req.Merchant}
-		receipt, created, err := record(directory, desired)
+		stored, created, err := record(directory, payoutRecord{Receipt: desired, Async: async})
 		if err != nil {
 			http.Error(w, "cannot store payout", http.StatusInternalServerError)
 			return
 		}
+		receipt := stored.Receipt
 		if receipt.Amount != req.Amount || receipt.Currency != req.Currency || receipt.Merchant != req.Merchant {
 			http.Error(w, "payout key was used with different input", http.StatusConflict)
 			return
@@ -99,6 +116,10 @@ func NewHandler(directory string, reject, dropResponse bool) (http.Handler, erro
 				return
 			}
 		}
+		if stored.Async {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(receipt)
 	})
@@ -106,35 +127,35 @@ func NewHandler(directory string, reject, dropResponse bool) (http.Handler, erro
 }
 
 // shortcut: one file per payout on a local filesystem, use a transactional store for shared or high-volume deployments.
-func record(directory string, desired settlement.Receipt) (settlement.Receipt, bool, error) {
+func record(directory string, desired payoutRecord) (payoutRecord, bool, error) {
 	path := filepath.Join(directory, desired.BatchID+".json")
 	raw, err := os.ReadFile(path)
 	created := false
 	if errors.Is(err, fs.ErrNotExist) {
 		created, err = writeOnce(directory, path, desired)
 		if err != nil {
-			return settlement.Receipt{}, false, err
+			return payoutRecord{}, false, err
 		}
 		raw, err = os.ReadFile(path)
 	}
 	if err != nil {
-		return settlement.Receipt{}, false, err
+		return payoutRecord{}, false, err
 	}
 	// Sync the directory before acknowledging a newly linked receipt, including a concurrent writer's receipt.
 	dir, err := os.Open(directory)
 	if err != nil {
-		return settlement.Receipt{}, false, err
+		return payoutRecord{}, false, err
 	}
 	defer dir.Close()
 	if err := dir.Sync(); err != nil {
-		return settlement.Receipt{}, false, err
+		return payoutRecord{}, false, err
 	}
-	var stored settlement.Receipt
+	var stored payoutRecord
 	err = json.Unmarshal(raw, &stored)
 	return stored, created, err
 }
 
-func writeOnce(directory, path string, receipt settlement.Receipt) (bool, error) {
+func writeOnce(directory, path string, receipt payoutRecord) (bool, error) {
 	tmp, err := os.CreateTemp(directory, ".payout-")
 	if err != nil {
 		return false, err

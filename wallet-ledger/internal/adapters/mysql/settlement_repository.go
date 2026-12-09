@@ -132,11 +132,11 @@ func (r *SettlementRepository) Finalize(ctx context.Context, id string, receipt 
 		return batch, err
 	}
 	if !settlement.Matches(batch, receipt) {
-		return batch, errors.New("bank receipt does not match the batch")
+		return batch, settlement.ErrConflictingReceipt
 	}
 	if batch.Status != settlement.Pending {
 		if batch.Status != receipt.Status || batch.BankReference != receipt.Reference {
-			return batch, errors.New("bank receipt conflicts with completed batch")
+			return batch, settlement.ErrConflictingReceipt
 		}
 		return batch, nil
 	}

@@ -38,3 +38,13 @@ func (s *testStore) Finalize(_ context.Context, _ string, r Receipt) (Batch, err
 	s.batch.Status = r.Status
 	return s.batch, nil
 }
+
+func TestAcceptedPayoutStaysPending(t *testing.T) {
+	store := &testStore{batch: Batch{Status: Pending}}
+	batch, err := Payout(t.Context(), store, "id", func(context.Context, Batch) (Receipt, error) {
+		return Receipt{}, ErrAccepted
+	})
+	if err != nil || batch.Status != Pending || store.finalized {
+		t.Fatalf("accepted payout: %+v, %v", batch, err)
+	}
+}

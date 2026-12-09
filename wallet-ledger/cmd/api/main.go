@@ -63,6 +63,7 @@ func main() {
 	app.Use(httpapi.RequestID(), httpapi.AccessLog(logger), httpapi.Recovery(logger))
 	httpapi.RegisterHealth(app, db, configuration.TransactionTimeout)
 	httpapi.RegisterRoutes(app, httpapi.NewHandlers(services))
+	httpapi.RegisterPayoutWebhook(app, mysqladapter.NewSettlementRepository(db), os.Getenv("PAYOUT_WEBHOOK_SECRET"))
 	logger.Info("starting HTTP server", zap.String("address", configuration.HTTPAddress))
 	if err := server.Run(ctx, app, configuration, logger); err != nil {
 		logger.Fatal("HTTP server stopped", zap.Error(err))
