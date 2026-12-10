@@ -9,20 +9,33 @@ Payment Lab is a sandbox for wallet payments, double-entry accounting, payment r
 
 The two Go modules communicate over HTTP and use separate databases. The mock bank runs from the Wallet Ledger module and keeps its receipts in a local directory.
 
-## Run the demo
+## Quickstart
 
-The end-to-end demo drops the issuer response after a debit commits. It verifies that a retry recovers the outcome and the issuer records exactly one debit.
-
-From the repository root, with Docker Compose, Go 1.27.2 or later, and Python 3:
+From the repository root, with Docker Compose, Go 1.27.2 or later, and Python 3.10 or later:
 
 ```sh
-(cd wallet-ledger && docker compose up -d --build)
-(cd payment-lab && docker compose up -d postgres)
-curl -fsS http://localhost:8080/health/ready
-(cd payment-lab && go build -o payment-lab . && python3 scripts/demo.py http://127.0.0.1:8080 ./payment-lab)
+python3 scripts/showcase.py
 ```
 
-Wait for [issuer and PostgreSQL readiness](docs/manual-testing.md#start-the-services) before running the demo. The script creates a test wallet and starts the Laravel server and workers automatically.
+The demo starts disposable MySQL and PostgreSQL databases. It drops the issuer response after a debit commits, retries the payment with the original key, and settles it via a signed webhook after restarting the mock bank. It uses its own Compose project and temporary data. The first run may take longer to download images and Go modules.
+
+```text
+Verified one Rp100,000 debit and a final wallet balance of Rp50,000.
+Payment <id> succeeded. Settlement <id> pending.
+Settlement settled. Bank reference <id>.
+Verified one issuer debit, one payout, and one settlement journal.
+```
+
+```mermaid
+flowchart TB
+    Merchant["Merchant"] --> Gateway["Payment gateway · Laravel Go"]
+    Gateway --> State[("PostgreSQL payment state")]
+    Gateway --> Issuer["E-wallet issuer · Wallet Ledger"]
+    Operator["Settlement CLI"] --> Ledger[("MySQL ledger")]
+    Issuer --> Ledger
+    Operator --> Bank["Mock bank"]
+    Bank -->|"Signed payout webhook"| Issuer
+```
 
 ## Continue development
 

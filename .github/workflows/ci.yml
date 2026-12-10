@@ -1,0 +1,74 @@
+name: Payment Lab CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  wallet-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4.11
+        env:
+          MYSQL_DATABASE: wallet_test
+          MYSQL_USER: wallet_test
+          MYSQL_PASSWORD: wallet_test_ci
+          MYSQL_ROOT_PASSWORD: root_test_ci
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysql -h127.0.0.1 -uwallet_test -pwallet_test_ci wallet_test -e 'SELECT 1'"
+          --health-interval=2s
+          --health-timeout=3s
+          --health-retries=45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: wallet-ledger/go.mod
+          cache-dependency-path: wallet-ledger/go.sum
+      - name: Test Wallet Ledger against MySQL
+        working-directory: wallet-ledger
+        env:
+          MYSQL_TEST_DATABASE: wallet_test
+          MYSQL_TEST_USER: wallet_test
+          MYSQL_TEST_PASSWORD: wallet_test_ci
+          MYSQL_TEST_HOST: 127.0.0.1
+          MYSQL_TEST_PORT: ${{ job.services.mysql.ports[3306] }}
+        run: go test -race -tags=integration ./... -count=1
+
+  payment-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: payment_lab
+          POSTGRES_USER: payment_lab
+          POSTGRES_PASSWORD: payment_lab_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U payment_lab -d payment_lab"
+          --health-interval=2s
+          --health-timeout=3s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: payment-lab/go.mod
+          cache-dependency-path: payment-lab/go.sum
+      - name: Test Payment Lab against PostgreSQL
+        working-directory: payment-lab
+        env:
+          APP_ENV: local
+          APP_URL: http://127.0.0.1:8081
+          DATABASE_URL: postgres://payment_lab:payment_lab_ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/payment_lab?sslmode=disable
+        run: go test -race ./... -count=1

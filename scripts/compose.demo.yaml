@@ -1,0 +1,31 @@
+services:
+  mysql:
+    image: docker.io/library/mysql:8.4.11
+    environment:
+      MYSQL_DATABASE: wallet
+      MYSQL_USER: wallet
+      MYSQL_PASSWORD: wallet_demo
+      MYSQL_ROOT_PASSWORD: wallet_root_demo
+    ports:
+      - "127.0.0.1:${SHOWCASE_MYSQL_PORT}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+  postgres:
+    image: docker.io/library/postgres:17
+    environment:
+      POSTGRES_DB: payment_lab
+      POSTGRES_USER: payment_lab
+      POSTGRES_PASSWORD: payment_lab_demo
+    ports:
+      - "127.0.0.1:${SHOWCASE_POSTGRES_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+  migrate:
+    image: docker.io/migrate/migrate:v4.19.1
+    volumes:
+      - ../wallet-ledger/migrations:/migrations:ro
+    command: ["-path=/migrations", "-database=mysql://wallet:wallet_demo@tcp(mysql:3306)/wallet?multiStatements=true", "up"]
+
+volumes:
+  mysql_data:
+  postgres_data:

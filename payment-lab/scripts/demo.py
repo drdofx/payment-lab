@@ -1,6 +1,6 @@
 """Show recovery across worker processes against a running development wallet-ledger."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -53,7 +53,7 @@ def demo_database():
         subprocess.run([*exec_postgres, "dropdb", "-U", "payment_lab", name], check=True)
 
 
-def demo(base, binary):
+def demo(base, binary, database_url=None):
     wallet = issuer_request(
         base, "/api/v1/wallets", {"owner_id": "demo-" + str(uuid.uuid4()), "currency": "IDR"}
     )["wallet_id"]
@@ -90,11 +90,11 @@ def demo(base, binary):
     with ThreadingHTTPServer(("127.0.0.1", 0), DropFirstResponse) as proxy:
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
         try:
-            with demo_database() as database_url:
+            with (nullcontext(database_url) if database_url else demo_database()) as database_url:
                 env = dict(os.environ, ISSUER_URL=f"http://127.0.0.1:{proxy.server_port}",
                            DATABASE_URL=database_url)
 
-                subprocess.run([binary, "migrate", "--force"], env=env, check=True)
+                subprocess.run([binary, "migrate", "--force"], env=env, check=True, timeout=30)
                 with socket.socket() as listener:
                     listener.bind(("127.0.0.1", 0))
                     port = listener.getsockname()[1]
@@ -107,13 +107,13 @@ def demo(base, binary):
                         assert payment["status"] == "pending", payment
                         payment_path = f"/api/payments/{payment_id}"
                         worker = [binary, "queue:work", "--max-jobs", "1", "--stop-when-empty"]
-                        subprocess.run(worker, env=env, check=True)
+                        subprocess.run(worker, env=env, check=True, timeout=30)
                         pending = request(lab, payment_path)
                         print(pending, flush=True)
                         assert pending["status"] == "pending", pending
                         assert len(calls) == 1 and calls[0][:3] == (200, None, payment_id), calls
                         time.sleep(2.2)
-                        subprocess.run(worker, env=env, check=True)
+                        subprocess.run(worker, env=env, check=True, timeout=30)
                         final = request(lab, payment_path)
                         print(final, flush=True)
                         assert final["status"] == "succeeded", final
@@ -128,7 +128,8 @@ def demo(base, binary):
     entries = issuer_request(base, wallet_path + "/ledger")["entries"]
     debits = [entry for entry in entries if entry["type"] == "PAYMENT"]
     assert len(debits) == 1 and debits[0]["operation_id"] == final["operation_id"], debits
-    print("Verified one Rp100,000 debit and a final wallet balance of Rp50,000.")
+    print("Verified one Rp100,000 debit and a final wallet balance of Rp50,000.", flush=True)
+    return final
 
 
 if __name__ == "__main__":
