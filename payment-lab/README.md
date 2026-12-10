@@ -32,11 +32,11 @@ go run . queue:work
 Submit and inspect a payment. Use an existing issuer wallet and a fresh lowercase UUID per intended payment.
 
 ```sh
-curl -fsS http://localhost:8081/api/payments \
+curl -fsS http://127.0.0.1:8081/api/payments \
   -H 'Content-Type: application/json' \
   -H "Idempotency-Key: $PAYMENT_ID" \
   -d "{\"wallet_id\":\"$WALLET_ID\",\"amount\":\"100000\"}"
-curl -fsS "http://localhost:8081/api/payments/$PAYMENT_ID"
+curl -fsS "http://127.0.0.1:8081/api/payments/$PAYMENT_ID"
 ```
 
 - `ISSUER_URL` defaults to `http://127.0.0.1:8080`. Each payment database is bound to one URL. Keep the same issuer backing database and idempotency records when recovering payments.

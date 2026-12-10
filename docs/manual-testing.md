@@ -36,7 +36,7 @@ In a third terminal:
 
 ```sh
 issuer=http://127.0.0.1:8080/api/v1
-lab=http://localhost:8081/api
+lab=http://127.0.0.1:8081/api
 new_id() { python3 -c 'import uuid; print(uuid.uuid4())'; }
 
 wallet_id=$(
