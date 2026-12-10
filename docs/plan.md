@@ -21,7 +21,7 @@
 
 - [ ] [Recover a pending payment without a queue job](manual-testing.md#recover-a-pending-payment-without-a-queue-job).
 - [x] [Settle two payments through the mock bank](manual-testing.md#settle-two-payments-through-the-mock-bank).
-- [ ] [Settle a batch asynchronously with a webhook](manual-testing.md#settle-a-batch-asynchronously-with-a-webhook).
+- [x] [Settle a batch asynchronously with a webhook](manual-testing.md#settle-a-batch-asynchronously-with-a-webhook).
 
 ## Payment Lab framework conventions
 
