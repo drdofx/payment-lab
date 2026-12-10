@@ -57,12 +57,22 @@ Expected balance is `150000.00`.
 
 ## Submit a payment and verify the debit
 
+Use the same shell as the wallet setup so `lab`, `wallet_id`, and `new_id` are available. Use this same snippet with the full Compose stack on port 8081.
+
 ```sh
 submit_payment() {
+  if [ -z "${lab:-}" ] || [ -z "${wallet_id:-}" ]; then
+    echo 'Run the wallet setup in this terminal first.' >&2
+    return 1
+  fi
+
+  jq -nc --arg wallet_id "$wallet_id" --arg amount "$2" \
+    '{wallet_id: $wallet_id, amount: $amount}' |
   curl -sS -w '\nHTTP %{http_code}\n' "$lab/payments" \
+    -H 'Accept: application/json' \
     -H 'Content-Type: application/json' \
     -H "Idempotency-Key: $1" \
-    -d "{\"wallet_id\":\"$wallet_id\",\"amount\":\"$2\"}"
+    --data-binary @-
 }
 
 payment_id=$(new_id)
@@ -218,9 +228,10 @@ From `wallet-ledger/`, start the mock bank in its own terminal:
 go run ./cmd/mock-bank -drop-first-response
 ```
 
-In a second terminal in `wallet-ledger/`, load the dev database configuration from `.env` and override the hostname for a host process:
+In a second terminal in `wallet-ledger/`, copy `.env.example` to `.env` if it is missing. If you started the stack with custom MySQL settings, use those values in `.env`. Load the file and set the hostname to the published MySQL endpoint for the host-side CLI:
 
 ```sh
+[ -f .env ] || cp .env.example .env
 set -a
 . ./.env
 set +a
