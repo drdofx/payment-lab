@@ -5,9 +5,12 @@ package integration_test
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/drdofx/payment-lab/wallet-ledger/internal/adapters/mockbank"
@@ -182,5 +185,39 @@ func assertSettlementState(t *testing.T, repo *mysql.SettlementRepository, id, s
 	var count int
 	if err := db.QueryRow("SELECT COUNT(*) FROM ledger_journals WHERE settlement_batch_id=?", id).Scan(&count); err != nil || count != wantJournals {
 		t.Fatalf("settlement journals: %d %v", count, err)
+	}
+}
+
+func TestReconciledSettlementRejectsEntireBatch(t *testing.T) {
+	db, services := setup(t)
+	wallet := createWallet(t, services, "reconciled", "create-reconciled")
+	mutateAmount(t, services.TopUp, wallet, "200", "fund-reconciled", application.OperationTopUp)
+	matched := settlementPayment(t, services, wallet, "100", "matched-payment")
+	mismatched := settlementPayment(t, services, wallet, "50", "mismatched-payment")
+	report, err := settlement.ReadReconciliation(strings.NewReader(fmt.Sprintf(`[
+	  {"operation_id":%q,"status":"matched","lab":{"amount":"100.00","currency":"USD"},"partner":{"amount":"100.00","currency":"USD"}},
+	  {"operation_id":%q,"status":"mismatch","lab":{"amount":"50.00","currency":"USD"},"partner":{"amount":"49.00","currency":"USD"}}
+	]`, matched, mismatched)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := mysql.NewSettlementRepository(db)
+	id := uuid.NewString()
+	const bankURL = "http://127.0.0.1:8083"
+	if _, err := repo.CreateReconciled(t.Context(), id, bankURL, []string{matched, mismatched}, report); err == nil || !strings.Contains(err.Error(), "held") {
+		t.Fatalf("expected mismatch rejection, got %v", err)
+	}
+	if _, err := repo.Get(t.Context(), id); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("rejecting a batch should not persist it: %v", err)
+	}
+	batch, err := repo.CreateReconciled(t.Context(), id, bankURL, []string{matched}, report)
+	if err != nil || batch.Amount != "100.00" {
+		t.Fatalf("batch: %+v, %v", batch, err)
+	}
+	if _, err := repo.CreateReconciled(t.Context(), id, bankURL, []string{matched}, settlement.ReconciliationReport{}); err == nil {
+		t.Fatal("accepted replay with missing reconciliation evidence")
+	}
+	if replay, err := repo.CreateReconciled(t.Context(), id, bankURL, []string{matched}, report); err != nil || replay != batch {
+		t.Fatalf("batch replay: %+v, %v", replay, err)
 	}
 }

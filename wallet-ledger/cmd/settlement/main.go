@@ -22,8 +22,8 @@ func main() {
 }
 
 func run(args []string) error {
-	if !(len(args) >= 4 && args[0] == "create" || len(args) == 2 && (args[0] == "attempt" || args[0] == "show")) {
-		return errors.New("usage: settlement create BATCH_ID BANK_URL OPERATION_ID... | attempt BATCH_ID | show BATCH_ID")
+	if !(len(args) >= 4 && args[0] == "create" || len(args) >= 5 && args[0] == "create-reconciled" || len(args) == 2 && (args[0] == "attempt" || args[0] == "show")) {
+		return errors.New("usage: settlement create BATCH_ID BANK_URL OPERATION_ID... | create-reconciled REPORT BATCH_ID BANK_URL OPERATION_ID... | attempt BATCH_ID | show BATCH_ID")
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -41,6 +41,20 @@ func run(args []string) error {
 	switch args[0] {
 	case "create":
 		batch, err = repo.Create(ctx, args[1], args[2], args[3:])
+	case "create-reconciled":
+		file, err := os.Open(args[1])
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		report, err := settlement.ReadReconciliation(file)
+		if err != nil {
+			return err
+		}
+		batch, err = repo.CreateReconciled(ctx, args[2], args[3], args[4:], report)
+		if err != nil {
+			return err
+		}
 	case "attempt":
 		batch, err = settlement.Payout(ctx, repo, args[1], mockbank.Send)
 	case "show":

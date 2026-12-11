@@ -106,13 +106,17 @@ def showcase(compose, temp, mysql_port, pg_port, log):
     with start_process(temp / "wallet-api", env=env, cwd=temp) as wallet_api:
         wait_for_http(issuer + "/health/ready", wallet_api)
         heading("2. Payment recovery")
+        report = temp / "reconciliation.json"
         with (redirect_stderr(log) if log is not None else nullcontext()):
-            payment = demo(issuer, str(temp / "payment-api"), database_url, log=log)
+            payment = demo(issuer, str(temp / "payment-api"), database_url, log=log, report=report)
         print(f"  Payment {payment['id']}", flush=True)
         print("  Issuer response dropped after commit. Retry recovered the original debit.", flush=True)
-        print("  pending → succeeded · one Rp100,000 debit · balance Rp50,000", flush=True)
+        print("  pending → succeeded · one Rp100,000 debit", flush=True)
 
-        heading("3. Settlement webhook")
+        heading("3. Reconciliation gate")
+        findings = {row["status"]: row["operation_id"] for row in json.loads(report.read_text())}
+        assert findings["matched"] == payment["operation_id"], findings
+        mismatched = findings["mismatch"]
 
         bank_port = port()
         bank_url = f"http://127.0.0.1:{bank_port}"
@@ -122,6 +126,18 @@ def showcase(compose, temp, mysql_port, pg_port, log):
         def settlement(*args):
             return json.loads(run_command(temp / "settlement", *args, env=env, cwd=temp, capture=True))
 
+        create = ("create-reconciled", report, batch_id, bank_url, payment["operation_id"])
+        rejected = subprocess.run(
+            (temp / "settlement", *create, mismatched), cwd=temp, env=env,
+            capture_output=True, text=True, timeout=30,
+        )
+        expected = f'payment {mismatched} held: reconciliation status "mismatch"'
+        assert rejected.returncode != 0 and expected in rejected.stderr, rejected
+        print(f"  Held {mismatched} · partner amount mismatch", flush=True)
+        settlement(*create)
+        print(f"  Admitted {payment['operation_id']} · matched", flush=True)
+
+        heading("4. Settlement webhook")
         bank_command = (temp / "mock-bank", "-addr", f"127.0.0.1:{bank_port}", "-data", bank_data)
         # Queue the receipt while its callback destination is unavailable.
         with start_process(*bank_command, "-callback-url", issuer + "/webhooks/demo-unavailable",
@@ -135,7 +151,6 @@ def showcase(compose, temp, mysql_port, pg_port, log):
                 time.sleep(0.1)
             else:
                 raise RuntimeError("mock bank did not become ready")
-            settlement("create", batch_id, bank_url, payment["operation_id"])
             pending = settlement("attempt", batch_id)
             assert pending["status"] == "pending", pending
         print(f"  Batch {batch_id} accepted · pending", flush=True)
@@ -189,7 +204,7 @@ def showcase_run(log):
 
 
     heading("PASS · Payment-to-payout showcase", "32")
-    print("  Verified one issuer debit, one payout, and one settlement journal.")
+    print("  Verified one debit per payment, one payout, and one settlement journal.")
     print("  Demo resources removed.")
 
 

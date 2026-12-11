@@ -79,7 +79,7 @@ The Laravel command compares the complete partner snapshot against all successfu
 
 ## Merchant settlement flow
 
-The operator passes eligible issuer operation IDs to the Wallet Ledger CLI. MySQL stores the batch total and reserves each payment journal for one batch. The batch ID is the idempotency key for the mock bank payout.
+The operator passes eligible issuer operation IDs to the Wallet Ledger CLI. MySQL stores the batch total and reserves each payment journal for one batch. The batch ID is the idempotency key for the mock bank payout. When the operator uses `create-reconciled`, the CLI also reads the gateway CSV reconciliation report and checks every requested operation against its issuer journal before reserving the batch.
 
 ```mermaid
 sequenceDiagram

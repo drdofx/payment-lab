@@ -39,3 +39,9 @@ Async delivery is an opt-in mode of the mock bank. Operators keep using the same
 Start the mock bank with `-callback-url` to enable async mode. Set `PAYOUT_WEBHOOK_SECRET` on both the bank and Wallet Ledger API. See the [manual walkthrough](manual-testing.md#settle-a-batch-asynchronously-with-a-webhook).
 
 Batch creation and the initial payout attempt stay operator-triggered. Automated batch scheduling is outside this milestone.
+
+## Reconciled batch creation
+
+Run `payments:reconcile` against the partner CSV and save the JSON report. Pass it to Wallet Ledger with `settlement create-reconciled REPORT BATCH_ID BANK_URL OPERATION_ID...`. Every requested operation needs one `matched` finding, with both sides agreeing with the issuer journal's amount and currency. A missing or conflicting operation rejects the whole batch before any payment is reserved. The CLI reports the operation ID and why it was held. Use the same batch ID to retry the corrected selection if creation was rejected.
+
+The report is a trusted operator input for this lab. Retain it with the partner snapshot if you need to reproduce the decision. This mode checks eligibility at batch creation. The original `create` command remains available for the standalone settlement walkthrough and performs issuer-journal checks. The root showcase uses `create-reconciled`.

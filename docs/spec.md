@@ -22,4 +22,4 @@ Wallet Ledger commits successful wallet debits and their double-entry journals i
 
 Settlement is operator-triggered in Wallet Ledger. Each batch reserves eligible issuer payment journals for one currency. The mock bank uses the batch ID as the payout idempotency key. A verified successful receipt posts one settlement journal and records the bank reference. In async mode the payout request returns HTTP `202` and a signed callback carries the terminal result. See the [settlement spec](settlement.md) for receipt validation, replay behavior, and rejection handling.
 
-The CSV reconciliation command compares payment records. Its scope ends at the issuer payment operation and does not include mock bank receipts or settlement journals.
+The CSV reconciliation command compares payment records. It uses the issuer payment operation ID. The [reconciled batch command](settlement.md#reconciled-batch-creation) can require a matching report row before allocating an operation to a payout batch.

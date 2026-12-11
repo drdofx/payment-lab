@@ -53,7 +53,7 @@ def demo_database():
         subprocess.run([*exec_postgres, "dropdb", "-U", "payment_lab", name], check=True)
 
 
-def demo(base, binary, database_url=None, *, log=None):
+def demo(base, binary, database_url=None, *, log=None, report=None):
     wallet = issuer_request(
         base, "/api/v1/wallets", {"owner_id": "demo-" + str(uuid.uuid4()), "currency": "IDR"}
     )["wallet_id"]
@@ -119,16 +119,36 @@ def demo(base, binary, database_url=None, *, log=None):
                         assert final["status"] == "succeeded", final
                         assert final["operation_id"] == calls[0][3]["data"]["operation_id"]
                         assert len(calls) == 2 and calls[1][:3] == (200, "true", payment_id), calls
+                        if report is not None:
+                            other_id = str(uuid.uuid4())
+                            request(lab, "/api/payments", {"wallet_id": wallet, "amount": "10000"}, other_id)
+                            subprocess.run(worker, env=env, stdout=log, stderr=log, check=True, timeout=30)
+                            other = request(lab, f"/api/payments/{other_id}")
+                            assert other["status"] == "succeeded", other
+                            snapshot = report.with_suffix(".csv")
+                            snapshot.write_text(
+                                "operation_id,amount,currency\n"
+                                f"{final['operation_id']},100000.00,IDR\n"
+                                f"{other['operation_id']},9900.00,IDR\n"
+                            )
+                            with report.open("w") as output:
+                                subprocess.run([binary, "payments:reconcile", snapshot, "IDR"], env=env,
+                                               stdout=output, stderr=log, check=True, timeout=30)
                     finally:
                         server.terminate()
         finally:
             proxy.shutdown()
 
-    assert issuer_request(base, wallet_path)["balance"] == "50000.00"
+    balance = "40000.00" if report is not None else "50000.00"
+    assert issuer_request(base, wallet_path)["balance"] == balance
     entries = issuer_request(base, wallet_path + "/ledger")["entries"]
     debits = [entry for entry in entries if entry["type"] == "PAYMENT"]
-    assert len(debits) == 1 and debits[0]["operation_id"] == final["operation_id"], debits
-    print("Verified one Rp100,000 debit and a final wallet balance of Rp50,000.", file=log, flush=True)
+    expected_ops = [final["operation_id"]]
+    if report is not None:
+        expected_ops.append(other["operation_id"])
+    assert sorted(entry["operation_id"] for entry in debits) == sorted(expected_ops), debits
+    if report is None:
+        print("Verified one Rp100,000 debit and a final wallet balance of Rp50,000.", file=log, flush=True)
     return final
 
 

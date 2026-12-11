@@ -33,7 +33,10 @@ Make the existing payment-to-payout flow reproducible from a fresh checkout. Sho
 
 The demo and both database-backed suites passed locally. The first hosted workflow run is pending publication.
 
-After the showcase milestone, plan reconciliation-based settlement eligibility separately. The first scenario should allow a matched payment into a batch and hold a mismatched payment for operator review.
+## Reconciliation gate
+
+- [x] Add [reconciled batch creation](settlement.md#reconciled-batch-creation). Reject the entire batch when an operation is absent, mismatched, or disagrees with the issuer journal.
+- [x] Extend the showcase to generate a report from a partner CSV, hold a mismatch, and settle only the matched operation.
 
 ## Payment Lab framework conventions
 

@@ -34,6 +34,17 @@ func (r *SettlementRepository) Get(ctx context.Context, id string) (settlement.B
 }
 
 func (r *SettlementRepository) Create(ctx context.Context, id, bankURL string, operationIDs []string) (settlement.Batch, error) {
+	return r.create(ctx, id, bankURL, operationIDs, nil)
+}
+
+func (r *SettlementRepository) CreateReconciled(ctx context.Context, id, bankURL string, operationIDs []string, report settlement.ReconciliationReport) (settlement.Batch, error) {
+	if report == nil {
+		return settlement.Batch{}, errors.New("provide a reconciliation report")
+	}
+	return r.create(ctx, id, bankURL, operationIDs, report)
+}
+
+func (r *SettlementRepository) create(ctx context.Context, id, bankURL string, operationIDs []string, report settlement.ReconciliationReport) (settlement.Batch, error) {
 	if !settlement.ValidID(id) || len(operationIDs) == 0 {
 		return settlement.Batch{}, errors.New("provide a batch UUID and at least one payment operation ID")
 	}
@@ -56,13 +67,15 @@ func (r *SettlementRepository) Create(ctx context.Context, id, bankURL string, o
 	defer tx.Rollback()
 	var stored []byte
 	err = tx.QueryRowContext(ctx, `SELECT request_hash FROM settlement_batches WHERE id=? FOR UPDATE`, id).Scan(&stored)
-	if err == nil {
+	alreadyCreated := err == nil
+	if alreadyCreated {
 		if !bytes.Equal(stored, digest[:]) {
 			return settlement.Batch{}, errors.New("batch ID already used for different input")
 		}
-		return scanBatch(tx.QueryRowContext(ctx, batchQuery, id))
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+		if report == nil {
+			return scanBatch(tx.QueryRowContext(ctx, batchQuery, id))
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return settlement.Batch{}, err
 	}
 	total := domain.ZeroMoney()
@@ -84,7 +97,15 @@ func (r *SettlementRepository) Create(ctx context.Context, id, bankURL string, o
 		if err != nil {
 			return settlement.Batch{}, err
 		}
+		if report != nil {
+			if err := report.RequireMatch(operation, money.String(), operationCurrency); err != nil {
+				return settlement.Batch{}, err
+			}
+		}
 		total = total.Add(money)
+	}
+	if alreadyCreated {
+		return scanBatch(tx.QueryRowContext(ctx, batchQuery, id))
 	}
 	if _, err := domain.MoneyFromStored(total.String()); err != nil {
 		return settlement.Batch{}, fmt.Errorf("batch total: %w", err)

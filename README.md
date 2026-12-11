@@ -17,7 +17,7 @@ From the repository root, with Docker Compose, Go 1.27.2 or later, and Python 3.
 python3 scripts/showcase.py
 ```
 
-The demo starts disposable MySQL and PostgreSQL databases. It drops the issuer response after a debit commits, retries the payment with the original key, and settles it via a signed webhook after restarting the mock bank. It uses its own Compose project and temporary data. The first run may take longer to download images and Go modules.
+The demo starts disposable MySQL and PostgreSQL databases. It drops the issuer response after a debit commits, retries the payment with the original key, checks two successful payments against a partner CSV, and settles only the matched payment via a signed webhook. It uses its own Compose project and temporary data. The first run may take longer to download images and Go modules.
 
 The terminal groups output by stage and prints the checks it verified.
 
@@ -25,14 +25,18 @@ The terminal groups output by stage and prints the checks it verified.
 1. Isolated setup
 
 2. Payment recovery
-  pending → succeeded · one Rp100,000 debit · balance Rp50,000
+  pending → succeeded · one Rp100,000 debit
 
-3. Settlement webhook
+3. Reconciliation gate
+  Held <operation id> · partner amount mismatch
+  Admitted <operation id> · matched
+
+4. Settlement webhook
   Batch <id> accepted · pending
   Bank restarted. Signed callback confirmed payout · settled
 
 PASS · Payment-to-payout showcase
-  Verified one issuer debit, one payout, and one settlement journal.
+  Verified one debit per payment, one payout, and one settlement journal.
   Demo resources removed.
 ```
 
@@ -43,7 +47,8 @@ flowchart TB
     Merchant["Merchant"] --> Gateway["Payment gateway · Laravel Go"]
     Gateway --> State[("PostgreSQL payment state")]
     Gateway --> Issuer["E-wallet issuer · Wallet Ledger"]
-    Operator["Settlement CLI"] --> Ledger[("MySQL ledger")]
+    Gateway -->|"Reconciliation report"| Operator["Settlement CLI"]
+    Operator --> Ledger[("MySQL ledger")]
     Issuer --> Ledger
     Operator --> Bank["Mock bank"]
     Bank -->|"Signed payout webhook"| Issuer
