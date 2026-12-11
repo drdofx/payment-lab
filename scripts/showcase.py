@@ -1,6 +1,8 @@
 """Run the payment-to-payout demo in disposable Compose databases."""
 
-from contextlib import contextmanager
+import argparse
+from contextlib import contextmanager, redirect_stderr, nullcontext
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -8,7 +10,7 @@ import secrets
 import socket
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 import time
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -20,16 +22,22 @@ sys.path.insert(0, str(ROOT / "payment-lab" / "scripts"))
 from demo import demo
 
 
-def run(*args, capture=False, timeout=60, **kwargs):
+def heading(label, color="36"):
+    styled = f"\033[1;{color}m{label}\033[0m" if sys.stdout.isatty() and "NO_COLOR" not in os.environ else label
+    print(f"\n{styled}", flush=True)
+
+
+def run(*args, capture=False, timeout=60, log=None, stderr=None, **kwargs):
     return subprocess.run(
-        args, check=True, text=True, stdout=subprocess.PIPE if capture else None,
+        args, check=True, text=True, stdout=subprocess.PIPE if capture else log,
+        stderr=log if stderr is None else stderr,
         timeout=timeout, **kwargs,
     ).stdout
 
 
 @contextmanager
-def process(*args, **kwargs):
-    with subprocess.Popen(args, **kwargs) as child:
+def process(*args, log=None, **kwargs):
+    with subprocess.Popen(args, stdout=log, stderr=log, **kwargs) as child:
         try:
             yield child
         finally:
@@ -58,7 +66,7 @@ def wait_for_http(url, child):
     raise RuntimeError(f"{url} did not become ready")
 
 
-def build(temp):
+def build(temp, run):
     for module, package, binary in (
         ("payment-lab", ".", "payment-api"),
         ("wallet-ledger", "./cmd/api", "wallet-api"),
@@ -68,7 +76,9 @@ def build(temp):
         run("go", "build", "-o", str(temp / binary), package, cwd=ROOT / module, timeout=300)
 
 
-def showcase(compose, temp, mysql_port, pg_port):
+def showcase(compose, temp, mysql_port, pg_port, log):
+    run_command = partial(run, log=log)
+    start_process = partial(process, log=log)
     compose("up", "-d", "mysql", "postgres", timeout=180)
     for service, check in (
         ("mysql", ("mysql", "-h127.0.0.1", "-uwallet", "-pwallet_demo", "wallet", "-e", "SELECT 1")),
@@ -93,9 +103,16 @@ def showcase(compose, temp, mysql_port, pg_port):
                MYSQL_PORT=str(mysql_port), MYSQL_DATABASE="wallet", MYSQL_USER="wallet",
                MYSQL_PASSWORD="wallet_demo", HTTP_ADDRESS=f"127.0.0.1:{wallet_port}",
                PAYOUT_WEBHOOK_SECRET=secret)
-    with process(temp / "wallet-api", env=env, cwd=temp) as wallet_api:
+    with start_process(temp / "wallet-api", env=env, cwd=temp) as wallet_api:
         wait_for_http(issuer + "/health/ready", wallet_api)
-        payment = demo(issuer, str(temp / "payment-api"), database_url)
+        heading("2. Payment recovery")
+        with (redirect_stderr(log) if log is not None else nullcontext()):
+            payment = demo(issuer, str(temp / "payment-api"), database_url, log=log)
+        print(f"  Payment {payment['id']}", flush=True)
+        print("  Issuer response dropped after commit. Retry recovered the original debit.", flush=True)
+        print("  pending → succeeded · one Rp100,000 debit · balance Rp50,000", flush=True)
+
+        heading("3. Settlement webhook")
 
         bank_port = port()
         bank_url = f"http://127.0.0.1:{bank_port}"
@@ -103,11 +120,11 @@ def showcase(compose, temp, mysql_port, pg_port):
         batch_id = str(uuid.uuid4())
 
         def settlement(*args):
-            return json.loads(run(temp / "settlement", *args, env=env, cwd=temp, capture=True))
+            return json.loads(run_command(temp / "settlement", *args, env=env, cwd=temp, capture=True))
 
         bank_command = (temp / "mock-bank", "-addr", f"127.0.0.1:{bank_port}", "-data", bank_data)
         # Queue the receipt while its callback destination is unavailable.
-        with process(*bank_command, "-callback-url", issuer + "/webhooks/demo-unavailable",
+        with start_process(*bank_command, "-callback-url", issuer + "/webhooks/demo-unavailable",
                      env=env) as bank:
             deadline = time.monotonic() + 10
             while bank.poll() is None and time.monotonic() < deadline:
@@ -121,9 +138,9 @@ def showcase(compose, temp, mysql_port, pg_port):
             settlement("create", batch_id, bank_url, payment["operation_id"])
             pending = settlement("attempt", batch_id)
             assert pending["status"] == "pending", pending
-        print(f"Payment {payment['id']} succeeded. Settlement {batch_id} pending.", flush=True)
+        print(f"  Batch {batch_id} accepted · pending", flush=True)
 
-        with process(*bank_command, "-callback-url", issuer + "/webhooks/payouts", env=env):
+        with start_process(*bank_command, "-callback-url", issuer + "/webhooks/payouts", env=env):
             deadline = time.monotonic() + 15
             while not (bank_data / f"{batch_id}.acked").exists():
                 if time.monotonic() >= deadline:
@@ -139,14 +156,16 @@ def showcase(compose, temp, mysql_port, pg_port):
                       "SELECT debit_account, credit_account, amount FROM ledger_journals "
                       f"WHERE settlement_batch_id = '{batch_id}'", capture=True).strip()
         assert row == "merchant_payable\tfunding_clearing\t100000.00", row
-        print(f"Settlement settled. Bank reference {settled['bank_reference']}.")
-        print("Verified one issuer debit, one payout, and one settlement journal.")
+        print("  Bank restarted. Signed callback confirmed payout · settled", flush=True)
+        print(f"  Bank reference {settled['bank_reference']}", flush=True)
 
 
-def main():
+def showcase_run(log):
     with TemporaryDirectory(prefix="payment-showcase-") as directory:
         temp = Path(directory)
-        build(temp)
+        heading("1. Isolated setup")
+        print("  Building services and starting temporary MySQL and PostgreSQL.", flush=True)
+        build(temp, partial(run, log=log))
         project = "payment-showcase-" + uuid.uuid4().hex[:12]
         mysql_port, pg_port = port(), port()
         while mysql_port == pg_port:
@@ -157,16 +176,38 @@ def main():
         def compose(*args, **kwargs):
             return run("docker", "compose", "-p", project, "-f",
                        str(ROOT / "scripts" / "compose.demo.yaml"),
-                       *args, cwd=ROOT, env=env, **kwargs)
+                       *args, cwd=ROOT, env=env, log=log, **kwargs)
 
         try:
-            showcase(compose, temp, mysql_port, pg_port)
+            showcase(compose, temp, mysql_port, pg_port, log)
         finally:
             try:
                 compose("down", "-v", "--remove-orphans", capture=True, stderr=subprocess.STDOUT)
             except subprocess.CalledProcessError as error:
                 print(error.stdout, file=sys.stderr)
                 raise
+
+
+    heading("PASS · Payment-to-payout showcase", "32")
+    print("  Verified one issuer debit, one payout, and one settlement journal.")
+    print("  Demo resources removed.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verbose", action="store_true", help="show service and Compose logs")
+    if parser.parse_args().verbose:
+        showcase_run(None)
+        return
+    with TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as log:
+        try:
+            showcase_run(log)
+        except Exception:
+            heading("FAIL · Demo logs", "31")
+            log.seek(0)
+            for line in log:
+                sys.stderr.write(line)
+            raise
 
 
 if __name__ == "__main__":

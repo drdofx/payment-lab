@@ -19,12 +19,24 @@ python3 scripts/showcase.py
 
 The demo starts disposable MySQL and PostgreSQL databases. It drops the issuer response after a debit commits, retries the payment with the original key, and settles it via a signed webhook after restarting the mock bank. It uses its own Compose project and temporary data. The first run may take longer to download images and Go modules.
 
+The terminal groups output by stage and prints the checks it verified.
+
 ```text
-Verified one Rp100,000 debit and a final wallet balance of Rp50,000.
-Payment <id> succeeded. Settlement <id> pending.
-Settlement settled. Bank reference <id>.
-Verified one issuer debit, one payout, and one settlement journal.
+1. Isolated setup
+
+2. Payment recovery
+  pending → succeeded · one Rp100,000 debit · balance Rp50,000
+
+3. Settlement webhook
+  Batch <id> accepted · pending
+  Bank restarted. Signed callback confirmed payout · settled
+
+PASS · Payment-to-payout showcase
+  Verified one issuer debit, one payout, and one settlement journal.
+  Demo resources removed.
 ```
+
+Run `python3 scripts/showcase.py --verbose` to see the Compose and service logs. The demo prints captured logs if a check fails. Set `NO_COLOR=1` for plain terminal output.
 
 ```mermaid
 flowchart TB
