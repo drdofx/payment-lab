@@ -1,6 +1,8 @@
 # Payment Lab
 
-Payment Lab is a sandbox for wallet payments, double-entry accounting, payment reconciliation, and simulated merchant payouts. A single-issuer payment gateway built with Laravel Go accepts merchant payment requests, tracks their status, and retries issuer calls. The e-wallet issuer owns customer balances and posts debits and double-entry journals. A mock bank supports synchronous receipts and signed payout webhooks.
+**A payment systems lab focused on correctness under failure.**
+
+A lost issuer response can leave a payment pending even after the wallet debit commits. Payment Lab demonstrates how the gateway retries without a second debit, how reconciliation holds mismatched payments, and how a signed webhook confirms the merchant payout. The lab uses synthetic funds, one e-wallet issuer, and a mock payout provider.
 
 | Directory | Role |
 | --- | --- |
