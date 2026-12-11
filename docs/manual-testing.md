@@ -282,3 +282,48 @@ go run ./cmd/mock-bank -callback-url http://127.0.0.1:8080/webhooks/payouts
 ```
 
 The bank resumes delivery from disk without another `attempt`. Check that `show` returns `settled` with the reference from `mock-bank-data/<batch-id>.json`, the `.acked` file exists for that batch, and the journal query returns exactly one row. The integration test also drops the callback response after the journal commits and verifies that redelivery is acknowledged without another journal. Keep the mock bank directory for the life of the ledger database.
+
+## Gate a settlement batch with reconciliation
+
+Keep the Payment Lab Compose stack and Wallet Ledger running. Create a fresh IDR wallet with Rp150,000, then submit two new payments for Rp100,000 and Rp10,000. Wait for both payments to be `succeeded` and copy their issuer `operation_id` values from the GET responses. Use payments that have never been included in a settlement batch.
+
+From `payment-lab/`, create a CSV that agrees with the first payment and deliberately understates the second by Rp100. Replace the two placeholders:
+
+```sh
+matched_operation_id='PASTE_RP100000_OPERATION_ID'
+mismatched_operation_id='PASTE_RP10000_OPERATION_ID'
+work_dir=$(mktemp -d)
+printf 'operation_id,amount,currency\n%s,100000.00,IDR\n%s,9900.00,IDR\n' \
+  "$matched_operation_id" "$mismatched_operation_id" > "$work_dir/partner.csv"
+
+docker compose -f compose.stack.yaml run --rm --no-deps -T \
+  payment-api payments:reconcile /dev/stdin IDR \
+  < "$work_dir/partner.csv" > "$work_dir/report.json"
+
+jq --arg a "$matched_operation_id" --arg b "$mismatched_operation_id" \
+  '.[] | select(.operation_id == $a or .operation_id == $b) | {operation_id, status}' \
+  "$work_dir/report.json"
+```
+
+Expect `matched` for Rp100,000 and `mismatch` for Rp10,000. Older payments can appear as `missing_partner` because this test CSV contains only the two new payments.
+
+In the same terminal, switch to `wallet-ledger/` and load the host-side MySQL environment as in the [settlement walkthrough](#settle-two-payments-through-the-mock-bank). Start the mock bank separately on port 8083. Try to include both operations:
+
+```sh
+batch_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
+bank_url=http://127.0.0.1:8083
+go run ./cmd/settlement create-reconciled "$work_dir/report.json" "$batch_id" "$bank_url" \
+  "$matched_operation_id" "$mismatched_operation_id"
+go run ./cmd/settlement show "$batch_id"
+```
+
+Expect creation to fail with the mismatched operation ID and `held: reconciliation status "mismatch"`. The `show` command should report that no batch exists. Submit just the matched operation with the same batch ID:
+
+```sh
+go run ./cmd/settlement create-reconciled "$work_dir/report.json" "$batch_id" "$bank_url" \
+  "$matched_operation_id"
+go run ./cmd/settlement attempt "$batch_id"
+go run ./cmd/settlement show "$batch_id"
+```
+
+Expect a batch total of `100000.00` IDR. With the mock bank in synchronous mode it settles on receipt. With webhook mode, wait for the signed callback and repeat `show`. Run the journal query from the settlement walkthrough and confirm exactly one Rp100,000 settlement journal. The Rp10,000 payment remains outside settlement, and the wallet stays at Rp40,000 after both original debits.
